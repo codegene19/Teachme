@@ -25,27 +25,45 @@ const tenseOf = (id) => state.words[id]?.tense || 'pres';
 
 // Where each kind of thing plausibly happens. Places tagged 'any' (here, there) always fit.
 const SCENES = {
-  food: 'home cafe outdoor city travel shop', drink: 'home cafe outdoor city travel shop',
-  read: 'home library work outdoor cafe station', watch: 'home city cafe travel outdoor', listen: 'home cafe city outdoor gym',
-  lesson: 'home library work', person: 'home cafe city outdoor travel work station gym', time: 'home work',
-  money: 'home work shop city', ticket: 'station city travel home', transport: 'station city travel',
-  room: 'home travel city cafe', place: 'city travel', lang: 'home library travel work', info: 'home work city library station',
-  idea: 'home work cafe city', decision: 'home work cafe city', issue: 'home work cafe city', goal: 'home work cafe city',
-  truth: 'home outdoor travel library', chance: 'work travel city', item: 'home work shop city station',
-  errand: 'home shop city', trip: 'home work travel',
+  drink: 'home cafe outdoor city travel shop', dish: 'home cafe travel city', food: 'home cafe outdoor city travel shop',
+  book: 'home library cafe station travel', letter: 'home work', menu: 'cafe', tale: 'home library', lesson: 'home library work',
+  lang: 'home library travel work', watch: 'home city cafe travel outdoor', listen: 'home cafe city outdoor gym', song: 'home cafe city outdoor gym',
+  time: 'home work', money: 'home work shop city', item: 'home work shop city station', keys: 'home work city station',
+  gift: 'home shop city', container: 'home work shop city station travel',
+  vehicle: 'city home travel shop', service: 'station city travel', cab: 'station city travel home',
+  house: 'city travel', room: 'home travel city', furniture: 'home cafe shop', place: 'city travel',
+  ticket: 'station city travel home', bill: 'cafe city travel', event: 'work home city cafe', meeting: 'work city',
+  trip: 'home work travel', errand: 'home shop city', person: 'home cafe city outdoor travel work station gym',
+  advice: 'home work cafe library', name: 'home work city', way: 'city travel station', thread: 'home work cafe',
+  idea: 'home work cafe city', view: 'home work cafe', decision: 'home work cafe city', deal: 'work city',
+  goal: 'home work cafe city', job: 'work city home', chance: 'work travel city',
+  issue: 'home work cafe city', risk: 'work city', situation: 'home work city',
+  truth: 'home outdoor travel library', value: 'home outdoor travel', nuance: 'home library work',
 };
 // Which kinds of thing each describing word suits (keyed by its English meaning).
 const QUALITY_FITS = {
-  new: 'item transport room read watch listen goal idea', old: 'item transport room read person place',
-  hot: 'food drink room', cold: 'food drink room', good: 'food drink idea read watch listen chance person',
-  expensive: 'item food drink ticket transport room trip', cheap: 'item food drink ticket transport room trip',
-  small: 'item room transport food', big: 'item room transport food issue goal',
-  beautiful: 'item room read watch listen trip place person', pretty: 'item room read watch listen trip place person',
-  red: 'item transport drink', Italian: 'food drink read watch listen person',
-  long: 'read watch listen trip lesson time', important: 'info idea decision issue goal lesson ticket person',
-  difficult: 'decision issue lesson lang goal truth',
+  new: 'item keys gift container vehicle furniture room house book watch listen song idea job', old: 'item keys container vehicle furniture room house book person place',
+  hot: 'dish drink room house', cold: 'dish drink room house',
+  good: 'food dish drink idea book tale watch listen song chance person advice job deal',
+  expensive: 'item gift container vehicle furniture food dish drink ticket bill room house trip book', cheap: 'item gift container vehicle furniture food dish drink ticket room house trip book',
+  small: 'item gift container room house furniture vehicle food dish', big: 'item gift container room house furniture vehicle dish issue',
+  beautiful: 'item gift container room house furniture book tale watch listen song trip place person', pretty: 'item gift container room house furniture book tale watch listen song trip place person',
+  red: 'item container vehicle drink book', Italian: 'food dish drink book watch listen song person tale',
+  long: 'book letter tale watch listen song trip lesson time meeting way', important: 'advice idea decision issue risk situation goal lesson event meeting person job letter',
+  difficult: 'decision issue situation lesson lang goal job',
 };
-const suits = (quality, thing) => !thing?.kind || (QUALITY_FITS[quality.gloss] || '').split(' ').includes(thing.kind);
+// …and, within a kind, only these meanings (hot coffee but not hot wine; red wine; a long film, not a long photo)
+const QUALITY_ONLY = {
+  hot: { drink: /coffee|tea|milk/ }, cold: { drink: /water|beer|milk|wine/ }, red: { drink: /wine/ },
+  Italian: { drink: /wine|coffee/, watch: /film/ }, long: { watch: /film/ }, good: { drink: /wine|coffee|beer/ },
+  difficult: { goal: /goal|experience/ },
+};
+const suits = (quality, thing) => {
+  if (!thing?.kind) return true;
+  if (!(QUALITY_FITS[quality.gloss] || '').split(' ').includes(thing.kind)) return false;
+  const only = QUALITY_ONLY[quality.gloss]?.[thing.kind];
+  return !only || only.test(thing.gloss || '');
+};
 
 const fitsScene = (kind, place) => !kind || !place.scene || place.scene === 'any' || (SCENES[kind] || '').split(' ').includes(place.scene);
 
@@ -64,10 +82,16 @@ export function randomSentence({ who = null, tense = null, statementsOnly = fals
   const usable = (id) => !W[id].obj || things.some((t) => W[id].obj.includes(W[t].kind));
   let firstWho = true;
   const tokens = [];
-  for (const t of r.tokens) {
-    if (!t.var) { tokens.push({ ...t }); continue; }
+  r.tokens.forEach((t, ti) => {
+    if (!t.var) { tokens.push({ ...t }); return; }
     let opts = optionsFor(t, W, derived.orbit);
     const slot = slotOf(t, W);
+    // a noun followed by a describing word must be one that some lit describing word suits
+    if (slot === 'thing' && r.tokens[ti + 1] && slotOf(r.tokens[ti + 1], W) === 'quality') {
+      const qs = (derived.orbit.quality || []).map((id) => W[id]);
+      const describable = opts.filter((id) => qs.some((q) => suits(q, W[id])));
+      if (describable.length) opts = describable;
+    }
     const prev = W[tokens[tokens.length - 1]?.wordId];
     if (slot === 'action') {
       // after "voglio / posso…" the second verb is a real action, not another modal
@@ -129,7 +153,7 @@ export function randomSentence({ who = null, tense = null, statementsOnly = fals
       if (Math.random() < 0.3) tok.det = W[tok.wordId].det0 === 'def' ? 'indef' : 'def';
     }
     tokens.push(tok);
-  }
+  });
   return { tokens, end: r.end, name: bp.name };
 }
 

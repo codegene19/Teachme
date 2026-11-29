@@ -13,6 +13,7 @@ import itAgree from './it-agree.js';
 import esAgree from './es-agree.js';
 import itNouns from './it-nouns.js';
 import esNouns from './es-nouns.js';
+import { SENSE } from './sense.js';
 
 const NOUNS = { it: itNouns, es: esNouns };
 
@@ -82,7 +83,10 @@ function nounForms(pack, w, g) {
 
 function prepare(pack) {
   if (!pack.levels) return { ...pack, words: pack.words.map((w) => ({ ...w, l: 0 })) };
-  const sem = pack.semantics || { kinds: {}, objects: {} };
+  const base = pack.semantics || { kinds: {}, objects: {} };
+  // finer kinds and verb lists (sense.js) win over the packs' own
+  const over = SENSE[pack.id];
+  const sem = over ? { ...base, kinds: { ...base.kinds, ...over.kinds }, objects: { ...base.objects, ...over.objects } } : base;
   const words = pack.levels.flatMap((L, i) => L.words.map((w) => ({
     ...w, l: i + 1, cefr: L.cefr || 'A1',
     ...(sem.kinds[w.t] ? { k: sem.kinds[w.t] } : {}),

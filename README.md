@@ -65,7 +65,7 @@ Italian and Spanish each hold about 275 high-frequency words in 20 levels (11–
 - **Story mode** (Galaxy → *Story mode…*): pick or name characters (*Marco, Giulia*, or your own), a setting from your lit places, a timeline (*yesterday → today → tomorrow*, or one tense) and a length. The story follows the timeline with matching time words and tenses, and the characters take turns as subjects. Every word stays a variable, and characters become stars you can use anywhere.
 - **Drift** mixes generated sentences and stories with your saved ones, so it works from level 2 even if you haven't saved anything.
 
-Generated sentences only pair words that make sense together. Every noun has a kind (food, drink, reading, people, ideas, problems, goals…), and every verb lists the kinds it takes: you *mangi* food, *risolvi* problems, *cogli* opportunities, and *sapere* only takes skills (*so cucinare*). Places are matched too: every place has a scene (home, café, station, library, gym…), so generated sentences put tickets at the station and books at the library. Spinning variables by hand stays free.
+Generated sentences only pair words that make sense together. Every noun has one of about 40 kinds — meals you cook (*la cena*) apart from things you just eat (*il gelato*), the bill apart from tickets, an appointment apart from a meeting, keys, presents, a song apart from music, risks apart from problems — and every verb lists exactly which kinds it takes (`js/packs/sense.js`). So you *cucini la cena* but never *il gelato*, *paghi il conto* but never buy it, *risolvi un problema* but never *le conseguenze*, and *llamas un taxi* but never *el tren*. Describing words suit their noun too (hot coffee, red wine, a long film — not hot wine or a long photo), places suit the scene (tickets at the station, books at the library), and the English follows the pairing: *have* dinner, *make* a decision, *pay for* the coffee, *ask for* the bill. Each list was checked against thousands of generated sentences. Spinning variables by hand stays free.
 
 ### Gender and agreement
 
@@ -180,6 +180,7 @@ Without the script, any static server works (`python3 -m http.server 8000`) or G
 | `js/daily.js` | Daily orbit: plan, ring, calendar, streak |
 | `js/packs/it-nouns.js`, `js/packs/es-nouns.js` | Singular and plural of every countable noun (articles are added by rule) |
 | `js/placement.js` | Placement test |
+| `js/packs/sense.js` | Kinds of noun and what each verb takes, so generated sentences make sense |
 | `js/order.js` | Word-order rules: checks any sentence, suggests the fix, explains each move |
 | `js/memory.js` | Spaced-review schedule, star dimming |
 | `js/english.js` | English renderings of generated sentences (person, tense, negation, modals, adverb order) |

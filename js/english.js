@@ -97,22 +97,25 @@ export function englishFor(tokens, words, end = '.') {
     const w = words[t.wordId];
     if (!w) return;
     let g = cleanGloss(w.gloss || w.text);
-    // "fare la spesa" is to DO the shopping; "fare una foto / un viaggio" is to TAKE one
+    // English picks the verb by its object: do the shopping, take a photo,
+    // have dinner, make a decision, pay for the coffee, ask for the bill…
+    const obj = tokens.slice(i + 1).map((x) => words[x.wordId]).find((x) => x?.cat === 'thing' || x?.cat === 'link');
+    const k = obj?.cat === 'thing' ? obj.kind : null;
+    const og = obj?.cat === 'thing' ? obj.gloss || '' : '';
     if (g === 'make') {
-      const next = tokens.slice(i + 1).map((x) => words[x.wordId]).find((x) => x?.cat === 'thing');
-      if (next?.kind === 'errand') g = 'do';
-      else if (next?.kind === 'trip' || /photo/.test(next?.gloss || '')) g = 'take';
+      if (k === 'errand') g = 'do';
+      else if (k === 'trip' || /photo/.test(og)) g = 'take';
+      else if (k === 'event' || k === 'meeting') g = 'have';
     }
-    // you miss a train, you don't lose it
-    if (g === 'lose') {
-      const next = tokens.slice(i + 1).map((x) => words[x.wordId]).find((x) => x?.cat === 'thing');
-      if (next?.kind === 'transport' || /train|bus|flight|plane/.test(next?.gloss || '')) g = 'miss';
+    if (g === 'lose' && (k === 'service' || k === 'cab' || /train|bus|flight|plane/.test(og))) g = 'miss';
+    if (g === 'watch' && /photo|picture|map/.test(og)) g = 'look at';
+    if (g === 'take') {
+      if (['food', 'dish', 'drink'].includes(k)) g = 'have';
+      else if (k === 'decision') g = 'make';
+      else if (k === 'ticket') g = 'get';
     }
-    // you look at a photo, you don't watch it
-    if (g === 'watch') {
-      const next = tokens.slice(i + 1).map((x) => words[x.wordId]).find((x) => x?.cat === 'thing');
-      if (/photo|picture|map/.test(next?.gloss || '')) g = 'look at';
-    }
+    if (g === 'pay' && k && k !== 'bill') g = 'pay for';
+    if (g === 'order' && ['bill', 'advice', 'info', 'service', 'cab'].includes(k)) g = 'ask for';
     if (w.cat === 'link') {
       out.push(`${w.comma || w.joinComma ? ',' : ''}\u0000${g}`);
       neg = false; lastModal = null; verbAt = -1; verbIsBe = false; queued = [];
