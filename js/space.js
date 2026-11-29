@@ -44,26 +44,34 @@ export function createSpace(canvas, handlers = {}) {
   let prevCam = { x: 0, y: 0 };
   const warp = { x: 0, y: 0 };
 
+  const MAX_STAR_AREA = 1.6;
   const layers = [
     { n: 420, p: 0.025, s: 0.8, a: 0.4 },
     { n: 170, p: 0.07, s: 1.1, a: 0.6 },
     { n: 60, p: 0.15, s: 1.7, a: 0.9 },
   ].map((L) => ({
     ...L,
-    stars: Array.from({ length: L.n }, () => ({
+    // big screens show up to 1.6× as many background stars (see drawBackground), so make that many
+    stars: Array.from({ length: Math.ceil(L.n * MAX_STAR_AREA) }, () => ({
       x: Math.random(), y: Math.random(), ph: Math.random() * TAU, sp: 0.3 + Math.random() * 1.6, tint: Math.random(),
     })),
   }));
 
+  // Browsers refuse canvases past a size limit (Safari: ~16.7 million pixels) and the
+  // map then stays black — so a big Retina screen at full screen draws at a little
+  // less than full sharpness rather than not at all.
+  const MAX_CANVAS_PIXELS = 15.5e6;
   function resize() {
-    DPR = Math.min(window.devicePixelRatio || 1, 2);
     W = canvas.clientWidth || window.innerWidth;
     H = canvas.clientHeight || window.innerHeight;
+    DPR = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, W * H)));
     canvas.width = Math.round(W * DPR);
     canvas.height = Math.round(H * DPR);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   }
   window.addEventListener('resize', resize);
+  // the canvas can also be dropped by the GPU (e.g. when the window jumps to a huge screen)
+  canvas.addEventListener('contextrestored', () => { sprites.clear(); nebulas.clear(); resize(); });
   resize();
 
   const w2s = (x, y) => [(x - cam.x) * cam.z + W / 2, (y - cam.y) * cam.z + H / 2];
@@ -136,11 +144,11 @@ export function createSpace(canvas, handlers = {}) {
 
   // ---------------------------------------------------------- drawing
   function drawBackground() {
-    const area = Math.max(0.35, Math.min(1.6, (W * H) / (1440 * 900)));
+    const area = Math.max(0.35, Math.min(MAX_STAR_AREA, (W * H) / (1440 * 900)));
     const speed = Math.hypot(warp.x, warp.y);
     const streak = speed > 5;
     for (const L of layers) {
-      const count = Math.floor(L.n * area);
+      const count = Math.min(L.stars.length, Math.floor(L.n * area));
       const ox = bgOff.x * L.p, oy = bgOff.y * L.p;
       for (let i = 0; i < count; i++) {
         const s = L.stars[i];
@@ -493,7 +501,16 @@ export function createSpace(canvas, handlers = {}) {
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  // One bad frame must never stop the sky: the next frame is always scheduled.
+  let frameErrors = 0;
   function frame(now) {
+    requestAnimationFrame(frame);
+    try { drawFrame(now); } catch (err) {
+      if (frameErrors++ < 3) console.error('Lexicosmos: a frame failed to draw', err);
+    }
+  }
+
+  function drawFrame(now) {
     const dt = Math.min(50, now - (lastNow || now));
     lastNow = now;
     time = now / 1000;
@@ -511,7 +528,6 @@ export function createSpace(canvas, handlers = {}) {
       drawStars(now);
     }
     drawEffects(now);
-    requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
