@@ -2,7 +2,7 @@
 // then its most-used words drift in like distant motes. You choose one,
 // and it ignites.
 
-import { state, findWord, ignite, addWord, resetUniverse, pack } from './store.js';
+import { state, findWord, ignite, addWord, resetUniverse, pack, hasSaved, switchUniverse, universes } from './store.js';
 import { startPlacement } from './placement.js';
 import { PACKS } from './packs/index.js';
 import { app, h, fill, $ } from './ui.js';
@@ -40,9 +40,11 @@ export function runGenesis(onDone, { askLanguage = true } = {}) {
     langs.hidden = false;
     fill(langs, LANGS.map(({ id, sample }) => {
       const p = PACKS[id];
-      return h('button', { class: 'lang-card', onclick: () => choosePack(id) },
+      const u = universes()[id];
+      const saved = u && !u.current && u.lit > 0;
+      return h('button', { class: `lang-card${saved ? ' saved' : ''}`, onclick: () => choosePack(id) },
         h('span', { class: 'lang-name' }, p.name),
-        h('span', { class: 'lang-sub' }, `${p.english} · ${p.levels.length} levels · the ${p.words.length} most-used words`),
+        h('span', { class: 'lang-sub' }, saved ? `Continue · ${u.cefr} level ${u.level} · ${u.lit} stars` : `${p.english} · ${p.levels.length} levels · the ${p.words.length} most-used words`),
         h('span', { class: 'lang-sample' }, sample));
     }));
     fill(alt,
@@ -54,6 +56,14 @@ export function runGenesis(onDone, { askLanguage = true } = {}) {
 
   function choosePack(id) {
     unlockAudio();
+    // a language you've already started comes back where you left it
+    if (hasSaved(id)) {
+      switchUniverse(id);
+      root.classList.add('leaving');
+      setTimeout(() => { root.hidden = true; }, 1300);
+      app.onUniverseReplaced?.();
+      return;
+    }
     resetUniverse(id);
     const p = pack();
     if (p?.hello) speak(p.hello, speechOpts());
@@ -80,8 +90,8 @@ export function runGenesis(onDone, { askLanguage = true } = {}) {
       }, h('span', { class: 'mote-dot' }), h('span', { class: 'mote-word' }, w.text), w.gloss ? h('span', { class: 'mote-gloss' }, w.gloss) : null);
     }));
     fill(alt,
-      askLanguage ? h('button', { type: 'button', class: 'link-btn', onclick: () => showLanguages() }, '← choose another language') : null,
-      askLanguage && p?.levels ? h('span', {}, ' · ') : null,
+      h('button', { type: 'button', class: 'link-btn', onclick: () => showLanguages() }, '← choose another language'),
+      p?.levels ? h('span', {}, ' · ') : null,
       p?.levels ? h('button', { type: 'button', class: 'link-btn accent-link', onclick: () => findLevel() }, `Know some ${p.english} already? Find your level →`) : null);
     if (quick && window.matchMedia('(pointer: fine)').matches) setTimeout(() => input.focus({ preventScroll: true }), 400);
   }

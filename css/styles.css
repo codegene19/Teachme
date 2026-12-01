@@ -839,7 +839,7 @@ body.drifting .hud, body.drifting .dock, body.drifting .mission-card, body.drift
 }
 .toast-list { margin: 2px 0 0; padding-left: 16px; display: flex; flex-direction: column; gap: 3px; }
 .toast-list b { color: var(--ink); font-weight: 500; }
-.toast-mission, .toast-orbit { --c: var(--accent); }
+.toast-mission, .toast-orbit, .toast-lang { --c: var(--accent); }
 .toast-sighting { --c: #b693ff; }
 .toast-info { --c: var(--ink-2); }
 .toast-warn { --c: var(--danger); }
@@ -1274,3 +1274,11 @@ body.drifting .hud, body.drifting .dock, body.drifting .mission-card, body.drift
   .dock-btn { padding: 0 1px; }
   .dock-btn .dock-l { font-size: 9.5px; letter-spacing: 0; }
 }
+/* languages */
+.lang-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.lang-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); }
+.lang-row.current { border-color: rgba(255, 210, 94, 0.45); background: rgba(255, 210, 94, 0.05); }
+.lang-main { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lang-main b { font-weight: 500; }
+.lang-main small { color: var(--dim); font-size: 12px; }
+.lang-card.saved .lang-sub { color: var(--accent); }

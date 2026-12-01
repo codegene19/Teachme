@@ -304,11 +304,76 @@ export function load() {
   return state;
 }
 
-/** Start over with a language pack ('it', 'es', 'en') or null for an empty universe. */
+// ----------------------------------------------------------- languages
+// Each language keeps its own universe. The ones you're not using wait on a
+// shelf inside the save (so auto-save, backups and Export carry them too),
+// and switching brings one back exactly where you left it.
+const slot = (packId) => packId || 'empty';
+// settings that belong to you rather than to one language
+const SHARED_SETTINGS = ['sound', 'speakOnIgnite', 'gloss', 'voiceEngine', 'piperVoices', 'selfGender', 'rate'];
+
+/** A short summary of a universe: { pack, level, cefr, lit, at } — for the current one or a shelved one. */
+function summarize(u, current = false) {
+  const p = u.pack ? PACKS[u.pack] : null;
+  const lit = Object.values(u.words || {}).filter((w) => w.lit && !w.character).length;
+  return { pack: u.pack || null, level: u.level || 1, cefr: p?.levels?.[(u.level || 1) - 1]?.cefr || null, lit, at: current ? Date.now() : u.shelvedAt || u.savedAt || null, current };
+}
+
+/** Every language you have a universe for: the current one and the shelved ones. */
+export function universes() {
+  const out = { [slot(state.pack)]: summarize(state, true) };
+  for (const [k, u] of Object.entries(state.shelf || {})) out[k] = summarize(u);
+  return out;
+}
+export const hasSaved = (packId) => !!state.shelf?.[slot(packId)];
+
+/**
+ * Switch language without losing anything: the current universe is shelved,
+ * and the target comes back as you left it (or starts fresh). Returns
+ * 'restored', 'fresh', or false when it's already the current language.
+ */
+export function switchUniverse(packId) {
+  if (packId === 'english') packId = 'en';
+  if (packId === 'empty') packId = null;
+  if (slot(state.pack) === slot(packId)) return false;
+  const shelf = { ...(state.shelf || {}) };
+  const leaving = { ...state };
+  delete leaving.shelf;
+  leaving.shelvedAt = Date.now();
+  // keep a universe that has something in it; an untouched one isn't worth a slot
+  if (Object.values(leaving.words || {}).some((w) => w.lit)) shelf[slot(state.pack)] = leaving;
+  const saved = shelf[slot(packId)];
+  delete shelf[slot(packId)];
+  const shared = Object.fromEntries(SHARED_SETTINGS.filter((k) => k in state.settings).map((k) => [k, state.settings[k]]));
+  state = saved && saved.version === VERSION ? migrate(saved) : freshState(packId);
+  state.settings = { ...state.settings, ...shared };
+  delete state.shelvedAt;
+  state.shelf = shelf;
+  placeMissing(state);
+  applyGrammar();
+  rebuild();
+  saveNow();
+  emit('reset');
+  emit('change');
+  return saved ? 'restored' : 'fresh';
+}
+
+/** Start over in a language: only that language's universe is erased; the others stay on the shelf. */
 export function resetUniverse(packId = 'it') {
   if (packId === 'english') packId = 'en';
   if (packId === 'empty') packId = null;
+  const shelf = { ...(state?.shelf || {}) };
+  if (state && slot(state.pack) !== slot(packId) && Object.values(state.words || {}).some((w) => w.lit)) {
+    const leaving = { ...state };
+    delete leaving.shelf;
+    leaving.shelvedAt = Date.now();
+    shelf[slot(state.pack)] = leaving;
+  }
+  delete shelf[slot(packId)];
+  const shared = state ? Object.fromEntries(SHARED_SETTINGS.filter((k) => k in state.settings).map((k) => [k, state.settings[k]])) : {};
   state = freshState(packId);
+  state.settings = { ...state.settings, ...shared };
+  state.shelf = shelf;
   placeMissing(state);
   applyGrammar();
   rebuild();

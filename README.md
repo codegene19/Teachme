@@ -77,6 +77,10 @@ In Practice the tile bank includes the wrong gender or number, and feedback expl
 
 Countable nouns have all four forms — *il libro, i libri, un libro, dei libri* · *el libro, los libros, un libro, unos libros* — with articles chosen by rule (*il / lo / l'*, *i / gli*, *un / uno / un'*, *dei / degli / delle*). Tap a noun in the Forge for **one / many** and **the / a**; a variable keeps that shape while it spins, and describing words follow it (*delle case nuove*). Typing *le case vecchie* is understood as it is. Generated sentences mix all four shapes, English prompts follow (“some books”, “the keys”), and Practice offers the other number or article, explaining it: “*i progetti* is plural, but the English says *the project*: *il progetto*”. Mass nouns (*il latte*, *agua*, *la libertà*) stay as they are.
 
+### Several languages, nothing lost
+
+Each language keeps its own universe — stars, level, reviews, progress history, stories and books. **Settings → Languages** lists them all with where you are in each (*A2 · level 11 · 173 stars · last here 3 days ago*); **Switch** saves where you are and brings the other one back exactly as you left it, and **Start** begins a new one without touching the rest. On the first screen a language you've already started shows **Continue**. Your personal settings (voice, sound, meanings, *stanco/stanca*) come with you. Every universe lives in the same save, so auto-save to disk, backups and Export carry all of them; *Start over* now resets only the current language.
+
 ### Find your level
 
 On the first screen, **Know some Italian/Spanish already? Find your level** runs a short placement test: three questions per CEFR band (meanings, verb forms in that band's tenses, agreement and plural forms), climbing from A1 until a band is new to you — usually 3 to 12 questions, with an *I don't know* button so guessing doesn't push you too far. You start at that band's first level, every word before it lit, their first reviews spread over two weeks. It's also in **Settings → Universe → Find my level**, where it can move you forward but never back.

@@ -91,6 +91,7 @@ const KICKERS = {
   signal: '◌ Incoming transmission',
   mission: '✦ Mission complete',
   orbit: '◎ Daily orbit',
+  lang: '◎ Language',
   sector: '◎ New sector discovered',
   sighting: '✧ Constellation sighted',
   level: '▲ New level reached',
@@ -112,7 +113,7 @@ export function trimToasts(incoming = 0) {
   }
 }
 
-const PRIORITY = { orbit: 5, level: 4, sighting: 3, sector: 2, signal: 2, mission: 1, warn: 2, info: 0 };
+const PRIORITY = { lang: 6, orbit: 5, level: 4, sighting: 3, sector: 2, signal: 2, mission: 1, warn: 2, info: 0 };
 
 export function toast({ kind = 'signal', title, body, action, timeout = 6000, color } = {}) {
   const box = $('#toasts');

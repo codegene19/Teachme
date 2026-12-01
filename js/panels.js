@@ -2,7 +2,7 @@
 
 import {
   state, derived, on, updateWord, deleteWord, addWord, addCategory, setSetting,
-  resetUniverse, exportUniverse, importUniverse, findWord, pack, commit,
+  resetUniverse, exportUniverse, importUniverse, findWord, pack, commit, universes, switchUniverse,
 } from './store.js';
 import { PACKS, PACK_ORDER } from './packs/index.js';
 import { GALAXIES } from './seed.js';
@@ -437,6 +437,47 @@ function toggle(label, desc, value, onChange) {
   return h('label', { class: 'toggle' }, input, h('span', { class: 'switch' }), h('span', { class: 'toggle-text' }, h('b', {}, label), desc && h('small', {}, desc)));
 }
 
+// ------------------------------------------------------------ languages
+const ago = (t) => {
+  if (!t) return '';
+  const d = (Date.now() - t) / 864e5;
+  return d < 1 / 24 ? 'just now' : d < 1 ? `${Math.round(d * 24)} h ago` : d < 2 ? 'yesterday' : `${Math.round(d)} days ago`;
+};
+
+/** Every language with its own universe: switch without losing anything. */
+function languagesSection() {
+  const all = universes();
+  const row = (id, name) => {
+    const u = all[id || 'empty'];
+    const status = !u ? 'Not started yet'
+      : `${u.cefr ? `${u.cefr} · level ${u.level} · ` : ''}${u.lit} star${u.lit === 1 ? '' : 's'}${u.current ? '' : ` · last here ${ago(u.at)}`}`;
+    return h('li', { class: `lang-row${u?.current ? ' current' : ''}` },
+      h('div', { class: 'lang-main' }, h('b', {}, name), h('small', {}, u?.current ? `You're here · ${status}` : status)),
+      u?.current ? h('span', { class: 'pill' }, 'Current')
+        : h('button', { class: `btn small${u ? ' primary' : ''}`, onclick: () => switchTo(id, name, !!u) }, u ? 'Switch' : 'Start'));
+  };
+  return h('section', { class: 'set-group', id: 'set-langs' },
+    h('h3', {}, 'Languages'),
+    h('p', { class: 'lede' }, 'Each language keeps its own universe — stars, level, reviews, progress, stories. Switching saves where you are and brings the other one back exactly where you left it.'),
+    h('ul', { class: 'lang-list' }, PACK_ORDER.map((id) => row(id, `${PACKS[id].name}${PACKS[id].english && PACKS[id].name !== PACKS[id].english ? ` · ${PACKS[id].english}` : ''}`)), row(null, 'Empty universe · any language')));
+}
+
+function switchTo(id, name, saved) {
+  const left = state.pack ? PACKS[state.pack].name : 'your universe';
+  const result = switchUniverse(id || 'empty');
+  if (!result) return;
+  closeModal();
+  app.onUniverseReplaced?.();
+  const u = universes()[id || 'empty'];
+  setTimeout(() => toast({
+    kind: 'lang', timeout: 9000,
+    title: result === 'restored' ? `Welcome back to ${name.split(' · ')[0]}` : `Starting ${name.split(' · ')[0]}`,
+    body: result === 'restored'
+      ? `${u?.cefr ? `${u.cefr} · level ${u.level}, ` : ''}${u?.lit || 0} stars — just as you left it. ${left} is saved; switch back any time in Settings → Languages.`
+      : `${left} is saved exactly as it is; switch back any time in Settings → Languages.`,
+  }), 900);
+}
+
 /** Which form describing words take when the subject is you (io, tu, noi / yo, tú, usted). */
 function genderSection() {
   const p = pack();
@@ -528,6 +569,7 @@ export function settings(section) {
       h('section', { class: 'set-group' },
         h('h3', {}, 'Reading'),
         toggle('Show English meanings', 'A small translation under each word in your sentences and on the map.', state.settings.gloss, (v) => { setSetting('gloss', v); app.forge?.render?.(); })),
+      languagesSection(),
       genderSection(),
       h('section', { class: 'set-group', id: 'set-voice' },
         h('h3', {}, 'Voice'),
@@ -570,10 +612,8 @@ export function settings(section) {
         pack()?.levels ? h('div', { class: 'row wrap' },
           h('button', { class: 'btn', onclick: () => { closeModal(); startPlacement({ fromSettings: true }); } }, icon('spark', 16), 'Find my level'),
           h('small', { class: 'dim' }, `You are at ${pack().levels[state.level - 1]?.cefr || ''} · level ${state.level}. The test can move you forward, never back.`)) : null,
-        h('div', { class: 'field-label' }, 'Start over in another language (this erases your current universe):'),
-        h('div', { class: 'row wrap' },
-          PACK_ORDER.map((id) => resetBtn(id, `${PACKS[id].name}${id === state.pack ? ' (restart)' : ''}`)),
-          resetBtn('empty', 'Empty — any language'))),
+        h('div', { class: 'field-label' }, `Start ${state.pack ? PACKS[state.pack].name : 'this universe'} over from the first star (your other languages are kept):`),
+        h('div', { class: 'row wrap' }, resetBtn(state.pack || 'empty', `Start ${state.pack ? PACKS[state.pack].name : 'it'} over`))),
       h('section', { class: 'set-group about' },
         h('h3', {}, 'Why this works'),
         h('p', {}, 'You don’t need fifty thousand words. You need a few dozen you truly own — and the patterns that let each one slide into a thousand sentences. Every sector is a slot; every slot multiplies. Five subjects × twelve actions × fourteen things × eight times is already 6,720 sentences.'))),

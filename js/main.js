@@ -47,6 +47,11 @@ const space = createSpace($('#space'), {
 app.space = space;
 app.igniteFromMap = igniteFromMap;
 
+// Notices scheduled for later belong to the universe they were made in: after
+// switching language they're dropped instead of showing up in the new one.
+let universeGen = 0;
+const later = (fn, ms) => { const g = universeGen; setTimeout(() => { if (g === universeGen) fn(); }, ms); };
+
 initPanels();
 initForge();
 initGalaxy();
@@ -90,9 +95,9 @@ on('ignite', ({ id, newSector, quiet }) => {
   }
   if (derived.litCount === 1) {
     if (hasLevels() && markHint('neighbors')) {
-      setTimeout(() => toast({ kind: 'signal', title: 'Your first words are here', body: `The faint stars around you are among the most-used words in ${pack().english}. Tap each one to light it and hear it.` }), 3400);
+      later(() => toast({ kind: 'signal', title: 'Your first words are here', body: `The faint stars around you are among the most-used words in ${pack().english}. Tap each one to light it and hear it.` }), 3400);
     } else if (state.pack && markHint('neighbors')) {
-      setTimeout(() => toast({ kind: 'signal', title: 'You are not alone', body: 'Faint stars around you are words that live next to yours in real sentences. Tap one to ignite it.' }), 3400);
+      later(() => toast({ kind: 'signal', title: 'You are not alone', body: 'Faint stars around you are words that live next to yours in real sentences. Tap one to ignite it.' }), 3400);
     }
     return;
   }
@@ -229,7 +234,7 @@ function checkSightings() {
     if (!r) continue;
     state.sighted[bp.id] = Date.now();
     persist();
-    setTimeout(() => toast({
+    later(() => toast({
       kind: 'sighting', title: bp.name, body: `“${sentenceText(r.tokens, state.words, r.end)}” — a pattern is forming in your sky.`,
       action: { label: 'Forge it', fn: () => app.forge.loadBlueprint(bp) }, timeout: 9000,
     }), 1200);
@@ -339,9 +344,9 @@ function updateDock() {
   // One transmission per unlock moment, even when several tools come online together.
   if (fresh.length === 1) {
     const [u] = fresh;
-    setTimeout(() => toast({ kind: 'signal', title: u.title, body: u.body, action: { label: 'Open', fn: u.open } }), 900);
+    later(() => toast({ kind: 'signal', title: u.title, body: u.body, action: { label: 'Open', fn: u.open } }), 900);
   } else if (fresh.length > 1) {
-    setTimeout(() => toast({
+    later(() => toast({
       kind: 'signal', title: 'New instruments online', timeout: 9000,
       body: h('ul', { class: 'toast-list' }, fresh.map((u) => h('li', {}, h('b', {}, u.name), ' — ', u.short))),
     }), 900);
@@ -496,7 +501,8 @@ function enterLive({ returning = false } = {}) {
     space.jumpTo(0, 0, 0.12);
     space.fitAll({ dur: 2400 });
     const lp = levelProgress();
-    setTimeout(() => toast({
+    // after a language switch, Settings says its own welcome
+    if (!app.justSwitched) later(() => toast({
       kind: 'signal', title: 'Welcome back, traveller',
       body: `${derived.litCount} stars lit · ${formatBig(derived.reach)} sentences within reach. ${lp ? `${pack().name}, level ${lp.level}: ${lp.def.name}.` : nextMissionLine()}`,
     }), 1200);
@@ -526,6 +532,11 @@ if (new URLSearchParams(location.search).has('debug')) {
 }
 
 app.onUniverseReplaced = () => {
+  // notices from the universe you just left don't belong in this one
+  $('#toasts')?.replaceChildren();
+  universeGen++;
+  app.justSwitched = true;
+  setTimeout(() => { app.justSwitched = false; }, 4000);
   app.forge.close();
   app.galaxy.close();
   app.log.close();
