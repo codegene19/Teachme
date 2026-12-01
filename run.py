@@ -54,10 +54,14 @@ VOICES = {
     'es_ES-sharvard-medium': ('es/es_ES/sharvard/medium', 'Spanish (Spain) · Sharvard · 77 MB'),
     'es_MX-claude-high': ('es/es_MX/claude/high', 'Spanish (Mexico) · Claude · 63 MB'),
     'es_MX-ald-medium': ('es/es_MX/ald/medium', 'Spanish (Mexico) · Ald · 63 MB'),
+    'fr_FR-siwis-medium': ('fr/fr_FR/siwis/medium', 'French · Siwis · 63 MB'),
+    'fr_FR-tom-medium': ('fr/fr_FR/tom/medium', 'French · Tom · 63 MB'),
+    'de_DE-thorsten-medium': ('de/de_DE/thorsten/medium', 'German · Thorsten · 63 MB'),
+    'de_DE-eva_k-x_low': ('de/de_DE/eva_k/x_low', 'German · Eva · 20 MB'),
     'en_US-hfc_female-medium': ('en/en_US/hfc_female/medium', 'English (US) · HFC · 63 MB'),
     'en_US-lessac-medium': ('en/en_US/lessac/medium', 'English (US) · Lessac · 63 MB'),
 }
-DEFAULT_VOICES = ['it_IT-paola-medium', 'es_ES-davefx-medium']
+DEFAULT_VOICES = ['it_IT-paola-medium', 'es_ES-davefx-medium', 'fr_FR-siwis-medium', 'de_DE-thorsten-medium']
 KEEP_BACKUPS = 30
 BACKUP_EVERY = 10 * 60  # seconds between kept backups
 

@@ -3,7 +3,7 @@
 // the subject's person, each clause's tense, negation, modal + infinitive,
 // and English adverb order ("I always eat", "I am always happy").
 
-import { personAt, clauseTenses, englishNoun } from './language.js';
+import { personAt, clauseTenses, englishNoun, canonicalTokens } from './language.js';
 
 const PAST = {
   have: 'had', eat: 'ate', drink: 'drank', take: 'took', buy: 'bought', make: 'made', see: 'saw', find: 'found',
@@ -78,10 +78,12 @@ function verbPhrase(g, person, tense, neg, you) {
 }
 
 /** English for one sentence of tokens. */
-export function englishFor(tokens, words, end = '.') {
+export function englishFor(typedTokens, words, end = '.') {
+  const tokens = canonicalTokens(typedTokens, words);
   const tenses = clauseTenses(tokens, words);
   const out = [];
   let neg = false;
+  let negClause = false;     // a 'not' somewhere in this clause
   let lastModal = null;      // the finite verb before an infinitive
   let verbAt = -1;           // index in `out` of this clause's verb phrase
   let verbIsBe = false;
@@ -117,11 +119,12 @@ export function englishFor(tokens, words, end = '.') {
     if (g === 'pay' && k && k !== 'bill') g = 'pay for';
     if (g === 'order' && ['bill', 'advice', 'info', 'service', 'cab'].includes(k)) g = 'ask for';
     if (w.cat === 'link') {
-      out.push(`${w.comma || w.joinComma ? ',' : ''}\u0000${g}`);
-      neg = false; lastModal = null; verbAt = -1; verbIsBe = false; queued = [];
+      // German puts a comma before weil / dass…; English doesn't
+      out.push(`${(w.comma || w.joinComma) && !w.sub ? ',' : ''}\u0000${g}`);
+      neg = false; negClause = false; lastModal = null; verbAt = -1; verbIsBe = false; queued = [];
       return;
     }
-    if (w.cat === 'core' && g === 'not') { neg = true; return; }
+    if (w.cat === 'core' && g === 'not') { neg = true; negClause = true; return; }
     if (w.cat === 'freq') {
       if (verbAt < 0) queued.push(g);
       else out[verbAt] = withAdverb(out[verbAt], g);
@@ -148,6 +151,8 @@ export function englishFor(tokens, words, end = '.') {
       return;
     }
     if (w.nouns) g = englishNoun(w, g, t);
+    // after a negative: "I do not eat bread", "I do not have any books"
+    if (w.cat === 'thing' && negClause) g = g.replace(/^some (\S+s\b)/, 'any $1').replace(/^some /, '');
     // English puts the describing word before the noun: "a new house", "an old car"
     if (w.cat === 'quality') {
       for (let j = out.length - 1; j >= 0; j--) {

@@ -12,7 +12,7 @@ import {
   saveGalaxy, addCharacter, characters, guessGender, findWord,
 } from './store.js';
 import {
-  parseInput, sentenceSegments, sentenceText, paragraphSegments, paragraphText, subjectAt, fold,
+  parseInput, sentenceSegments, sentenceText, paragraphSegments, paragraphText, subjectAt, fold, mergeTyped,
 } from './language.js';
 import { englishFor } from './english.js';
 import { checkOrder, orderRule } from './order.js';
@@ -30,6 +30,8 @@ const tenseName = (t) => pack()?.tenseNames?.[t] || { pres: 'present', past: 'pa
 const agreeName = (g, pl, w) => (w?.agr && w.agr[0] === w.agr[1] ? (pl ? 'plural' : 'singular') : `${g === 'f' ? 'feminine' : 'masculine'} ${pl ? 'plural' : 'singular'}`);
 
 const ARTICLES = {
+  fr: { def: ['le', 'la', "l'", 'les'], indef: ['un', 'une', 'des', 'du', 'de', "d'", 'de la', "de l'"] },
+  de: { def: ['der', 'die', 'das', 'den', 'dem', 'des'], indef: ['ein', 'eine', 'einen', 'einem', 'einer', 'eines', 'einige'] },
   it: { def: ['il', 'lo', 'la', "l'", 'i', 'gli', 'le'], indef: ['un', 'uno', 'una', "un'", 'dei', 'degli', 'delle'] },
   es: { def: ['el', 'la', 'los', 'las'], indef: ['un', 'una', 'unos', 'unas'] },
 };
@@ -50,8 +52,10 @@ export function initStudio() {
 function nounFor(text, article) {
   const t = norm(text);
   for (const w of derived.list) {
+    // an uncounted noun: "de pain" is the star "du pain"
+    if (!w.nouns && w.cat === 'thing' && norm(w.text.replace(/^(du|de la|de l'|des)\s*/i, '')) === t) return { w, num: null, det: null };
     if (!w.nouns) continue;
-    const heads = [0, 1].map((k) => norm(w.nouns.def[k].replace(/^(il|lo|la|l'|i|gli|le|el|los|las)\s*/i, '')));
+    const heads = [0, 1].map((k) => norm(w.nouns.def[k].replace(/^(il|lo|la|l'|i|gli|le|el|los|las|les|den|die|das)\s*/i, '')));
     const k = heads.indexOf(t);
     if (k < 0) continue;
     const arts = ARTICLES[state.pack] || ARTICLES.it;
@@ -67,7 +71,9 @@ function nounFor(text, article) {
  * that aren't stars yet.
  */
 export function checkSentence(text) {
-  const { tokens: raw, end } = parseInput(text, resolveText);
+  const parsed = parseInput(text, resolveText);
+  const raw = mergeTyped(parsed.tokens, W());
+  const { end } = parsed;
   const words = W();
   const arts = ARTICLES[state.pack] || ARTICLES.it;
   const allArts = [...arts.def, ...arts.indef];
@@ -92,16 +98,16 @@ export function checkSentence(text) {
       }
       if (!nx.wordId) {
         const hit = nounFor(nx.text, r.text);
-        if (hit) { tokens.push({ wordId: hit.w.id, num: hit.num, det: hit.det }); typed.push({ text: `${r.text} ${nx.text}`, guessed: true }); i++; continue; }
+        if (hit) { tokens.push({ wordId: hit.w.id, ...(hit.num ? { num: hit.num, det: hit.det } : {}) }); typed.push({ text: `${r.text} ${nx.text}`, guessed: true }); i++; continue; }
       }
     }
-    if (r.wordId) { tokens.push({ wordId: r.wordId, ...(r.inf ? { inf: true } : {}), ...(r.person != null ? { person: r.person } : {}), ...(r.tense ? { tense: r.tense } : {}), ...(r.num ? { num: r.num } : {}), ...(r.det ? { det: r.det } : {}) }); typed.push(r); continue; }
+    if (r.wordId) { tokens.push({ wordId: r.wordId, text: r.text, ...(r.fromKein ? { fromKein: true } : {}), ...(r.inf ? { inf: true } : {}), ...(r.person != null ? { person: r.person } : {}), ...(r.tense ? { tense: r.tense } : {}), ...(r.num ? { num: r.num } : {}), ...(r.det ? { det: r.det } : {}) }); typed.push(r); continue; }
     const isArt = allArts.includes(norm(r.text)) && raw[i + 1] && !raw[i + 1].wordId;
     const art = isArt ? r.text : null;
     const nounText = isArt ? raw[i + 1].text : r.text;
     const hit = nounFor(nounText, art);
     if (hit) {
-      tokens.push({ wordId: hit.w.id, num: hit.num, det: hit.det });
+      tokens.push({ wordId: hit.w.id, ...(hit.num ? { num: hit.num, det: hit.det } : {}) });
       typed.push({ text: art ? `${art} ${nounText}` : nounText, guessed: true });
       if (isArt) i++;
       continue;
@@ -118,7 +124,13 @@ export function checkSentence(text) {
     const w = words[t.wordId];
     if (!w?.forms) return;
     let j = i - 1;
-    while (j >= 0 && ['freq', 'core'].includes(words[tokens[j].wordId]?.cat) && !words[tokens[j].wordId]?.forms) j--;
+    if (state.pack === 'de') {
+      // German: the infinitive sits at the end, so the modal can be anywhere earlier in the clause
+      while (j >= 0 && words[tokens[j].wordId]?.cat !== 'link' && !(words[tokens[j].wordId]?.cat === 'modal' && !typed[j]?.inf)) j--;
+      if (words[tokens[j]?.wordId]?.cat === 'link') j = -1;
+    } else {
+      while (j >= 0 && ['freq', 'core'].includes(words[tokens[j].wordId]?.cat) && !words[tokens[j].wordId]?.forms) j--;
+    }
     const prev = words[tokens[j]?.wordId];
     const afterModal = prev?.cat === 'modal' && !typed[j]?.inf;
     if (afterModal && !t.inf && w.cat !== 'modal') {
@@ -133,15 +145,21 @@ export function checkSentence(text) {
     if (!t.inf && typed[i]?.person != null) t.tense = typed[i].tense || 'pres';
   });
 
-  // 3. word order
-  const order = checkOrder(tokens, words);
+  // 3. word order (German: compare with how it should read; the engine places German words itself)
+  const lang = state.pack;
+  const allSegs = sentenceSegments(tokens, words, { capitalize: false, end: end || '.' }).filter((s) => s.kind === 'word');
+  const order = lang === 'de' ? germanOrderNote(parsed.tokens, tokens, allSegs, words) : checkOrder(tokens, words);
 
-  // 4. compare what you typed with how it should read
-  const segs = sentenceSegments(tokens, words, { capitalize: false, end: end || '.' }).filter((s) => s.kind === 'word');
+  // 4. compare what you typed with how it should read — one token at a time
+  //    (a German verb can be two pieces, "habe … gegessen"; French "ne…pas" wraps the verb)
+  const byIndex = new Map();
+  allSegs.forEach((x) => { const prev = byIndex.get(x.index); byIndex.set(x.index, prev ? { ...prev, text: `${prev.text} ${x.text}` } : { ...x }); });
+  const segs = [...byIndex.values()];
+  const bare = (x) => (lang === 'fr' ? String(x).replace(/\b(ne|pas)\b|\bn'/gi, ' ').replace(/\s+/g, ' ').trim() : x);
   segs.forEach((s) => {
     const t = typed[s.index];
     const w = words[s.wordId];
-    if (!t || norm(t.text) === norm(s.text) || notes.some((n) => n.i === s.index)) return;
+    if (!t || w.neg || norm(bare(t.text)) === norm(bare(s.text)) || notes.some((n) => n.i === s.index)) return;
     let why = null;
     if (tokens[s.index].conj) {
       why = `“${t.text}” is the infinitive; with “${personName(s.person)}” it's “${s.text}”.`;
@@ -163,20 +181,77 @@ export function checkSentence(text) {
         : s.agree.with >= 0 ? segs.find((x) => x.index === s.agree.with)?.text : null;
       const was = k >= 0 ? agreeName(k % 2 ? 'f' : 'm', k >= 2, w) : null;
       why = what ? `“${t.text}”${was ? ` is ${was}, but it` : ''} describes “${what}” (${agreeName(s.agree.g, s.agree.pl, w)}): “${s.text}”.` : null;
+    } else if (lang === 'de' && s.kein) {
+      why = `With “nicht”, a noun without “der / die / das” becomes “kein”: “${s.text}”.`;
+    } else if (lang === 'de' && (w.nouns || w.kein) && /^(der|dem|des|einem|einer|eines)\b/i.test(t.text)) {
+      why = `As the object it takes the accusative: “${s.text}”.`;
+    } else if (lang === 'fr' && s.negDe) {
+      why = `After “ne … pas”, un / une / des / du become “de”: “${s.text}”.`;
+    } else if (lang === 'fr' && /'$/.test(s.text)) {
+      why = `Before a vowel, “${t.text}” becomes “${s.text}”.`;
     } else if (w.nouns) {
-      why = `“${w.nouns.def[0].replace(/^(il|lo|la|l'|el)\s*/i, '')}” is ${w.gender === 'f' ? 'feminine' : 'masculine'}: “${s.text}”.`;
+      const g = { f: 'feminine', n: 'neuter' }[w.gender] || 'masculine';
+      why = `“${w.nouns.def[0].replace(/^(il|lo|la|l'|el|le|les|den|die|das)\s*/i, '')}” is ${g}: “${s.text}”.`;
     }
     notes.push({ i: s.index, text: why || `“${t.text}” → “${s.text}”.` });
   });
+  // written French needs both halves of the negation
+  if (lang === 'fr' && tokens.some((t) => words[t.wordId]?.neg) && !/(^|\s)(ne|n')/i.test(text.replace(/[’‘]/g, "'"))) {
+    const v = segs.find((x) => x.negated);
+    if (v) notes.push({ i: v.index, text: `Written French needs both halves of the negation: “${v.text}”.` });
+  }
   tokens.forEach((t) => delete t.conj);
   return { tokens, end: end || '.', notes, unknown, order };
+}
+
+/**
+ * German word order: what you typed against how it should read. Returns null
+ * when they match, or { german, text, reasons } with the rules that apply.
+ */
+function germanOrderNote(parsedTokens, tokens, segs, words) {
+  // compare the ORDER of the words, not their forms: each typed word → the token it became
+  const collapse = (xs) => xs.filter((x, k) => x !== xs[k - 1]);
+  const rendered = collapse(segs.map((s) => s.index));
+  const used = new Set();
+  const typedSeq = [];
+  for (const r of parsedTokens) {
+    const low = String(r.text).toLowerCase();
+    // an auxiliary folded into its verb ("habe … gegessen", "werde … essen")
+    let k = tokens.findIndex((t) => t.text && t.wordId !== r.wordId && String(t.text).toLowerCase().split(' ')[0] === low && t.tense);
+    // (a verb in two pieces appears twice: "habe" … "gegessen")
+    if (k < 0 && r.wordId) k = tokens.findIndex((t, i) => t.wordId === r.wordId && !t.fromKein && (!used.has(i) || String(t.text || '').includes(' ')));
+    if (k < 0) continue;
+    used.add(k);
+    if (rendered.includes(k)) typedSeq.push(k);
+  }
+  const right = segs.map((s) => s.text).join(' ');
+  if (collapse(typedSeq).join(',') === rendered.join(',')) return null;
+  const reasons = [];
+  const first = segs[0];
+  const fw = words[first?.wordId];
+  const verbSegs = segs.filter((s) => words[s.wordId]?.forms);
+  const finite = verbSegs.find((s) => !tokens[s.index]?.inf && !s.part);
+  const sub = segs.find((s) => words[s.wordId]?.sub);
+  const end = segs.filter((s) => s.part || (words[s.wordId]?.forms && tokens[s.index]?.inf));
+  const opener = fw?.sub ? segs.find((x) => x.afterSub) : null;
+  if (opener) reasons.push(`After a “${first.text} …” clause, the main clause starts with its verb: “…, ${opener.text} …”.`);
+  if (fw?.sub) { /* the sub-clause rule below covers the first clause */ } else if (fw?.cat === 'time' && finite) reasons.push(`When the sentence starts with “${first.text}”, the verb comes next and then the subject: “${first.text} ${finite.text} …”.`);
+  else if (finite) reasons.push(`In German the verb comes second: “${segs.slice(0, segs.indexOf(finite) + 1).map((x) => x.text).join(' ')} …”.`);
+  if (end.length) reasons.push(`${end.some((x) => x.part && !/en$/.test(x.text)) ? 'The participle' : 'The infinitive'} goes to the end of the clause: “… ${end.map((x) => x.text).join(' ')}”.`);
+  if (sub) {
+    const k = segs.indexOf(sub);
+    const clause = segs.slice(k).findIndex((x, j) => j > 0 && words[x.wordId]?.cat === 'link');
+    const tail = segs.slice(k, clause > 0 ? k + clause : undefined).map((x) => x.text).join(' ');
+    reasons.push(`After “${sub.text}” the verb goes to the end: “${tail}”.`);
+  }
+  return { german: true, text: right, reasons: reasons.slice(0, 3) };
 }
 
 // ------------------------------------------------------------------ UI
 let lastCheck = null;
 
 export function open() {
-  if (!pack()) { toast({ kind: 'info', title: 'Choose a language first', body: 'Story Studio works with Italian and Spanish.' }); return; }
+  if (!pack() || pack().id === 'en') { toast({ kind: 'info', title: 'Choose a language first', body: 'Story Studio works with Italian, Spanish, French and German.' }); return; }
   unlockAudio();
   render();
 }
@@ -258,8 +333,10 @@ function render(keepText = '') {
 
 function placeholder() {
   const cast = S().cast.map((id) => W()[id]?.text).filter(Boolean);
-  const who = cast[0] || (pack()?.id === 'es' ? 'Yo' : 'Io');
-  return pack()?.id === 'es' ? `e.g. Ayer ${who} compró un libro.` : `e.g. Ieri ${who} ha comprato un libro.`;
+  const who = cast[0] || ({ es: 'Yo', fr: 'Marie', de: 'Anna' }[pack()?.id] || 'Io');
+  return {
+    es: `e.g. Ayer ${who} compró un libro.`, fr: `e.g. Hier ${who} a acheté un livre.`, de: `e.g. Gestern hat ${who} ein Buch gekauft.`,
+  }[pack()?.id] || `e.g. Ieri ${who} ha comprato un libro.`;
 }
 
 function addCast(name, keepText) {
@@ -291,7 +368,12 @@ function showResult(box, input) {
   }
   // order: offer the fix in place
   let tokens = c.tokens;
-  const orderBox = c.order ? (() => {
+  const orderBox = c.order?.german ? h('div', { class: 'order-check' },
+    h('div', { class: 'order-head' }, h('span', { class: 'kicker' }, '↹ Word order')),
+    h('ul', { class: 'reasons' }, c.order.reasons.map((r) => h('li', {}, r))),
+    h('div', { class: 'row wrap' },
+      h('button', { class: 'btn small primary', onclick: () => { input.value = c.order.text; lastCheck = { ...c, order: null }; showResult(box, input); } }, 'Fix the order'),
+      h('button', { class: 'btn small ghost', onclick: () => { lastCheck = { ...c, order: null }; showResult(box, input); } }, 'OK'))) : c.order ? (() => {
     const better = c.order.order.map((i) => tokens[i]);
     const plain = sentenceSegments(better, words, { capitalize: false, end: c.end }).filter((s) => s.kind === 'word');
     const seq = better.map((t, j) => ({ text: plain.find((p) => p.index === j)?.text || words[t.wordId].text, wordId: t.wordId, inf: !!t.inf }));

@@ -37,7 +37,7 @@ function tilesFor(s) {
       const w = W()[x.wordId];
       // describing "io / tu / noi" works in either gender, so both forms are right
       const alts = w.agr && x.agree?.own ? [w.agr[x.agree.pl ? 2 : 0], w.agr[x.agree.pl ? 3 : 1]] : null;
-      return { text: x.text, wordId: x.wordId, person: x.person, tense: x.tense, index: x.index, agree: x.agree || null, noun: x.noun || null, alts };
+      return { text: x.text, wordId: x.wordId, person: x.person, tense: x.tense, index: x.index, agree: x.agree || null, noun: x.noun || null, alts, part: x.part || null };
     });
 }
 
@@ -53,7 +53,8 @@ function distractors(s, target) {
   const used = new Set(target.flatMap((c) => [c.text, ...(c.alts || [])]).map((x) => x.toLowerCase()));
   const out = [];
   const add = (c) => { const k = c.text.toLowerCase(); if (c.text && !used.has(k)) { used.add(k); out.push(c); } };
-  const verbs = target.filter((c) => words[c.wordId].forms && !s.tokens[c.index].inf);
+  // (German: only the finite half of "habe … gegessen" gets a rival)
+  const verbs = target.filter((c) => words[c.wordId].forms && !s.tokens[c.index].inf && !c.part);
   for (const c of shuffle(verbs).slice(0, 2)) {
     const w = words[c.wordId];
     const choices = [];
@@ -61,9 +62,10 @@ function distractors(s, target) {
     for (const t of ['pres', 'past', 'imp', 'fut']) if (t !== c.tense && (t === 'pres' || w.tenses?.[t])) choices.push({ person: c.person, tense: t }, { person: c.person, tense: t });
     const o = pickRandom(choices);
     const tok = s.tokens[c.index];
-    const text = surface(w, tok, o.person, o.tense);
+    const lead = (x) => (state.pack === 'de' && w.split ? x.split(' ')[0] : x);
+    const text = lead(surface(w, tok, o.person, o.tense));
     // name the form by what it really is (some verbs use the imperfect for the past)
-    const tense = ['pres', 'imp', 'past', 'fut'].find((t) => surface(w, tok, o.person, t) === text) || o.tense;
+    const tense = ['pres', 'imp', 'past', 'fut'].find((t) => lead(surface(w, tok, o.person, t)) === text) || o.tense;
     add({ text, wordId: w.id, person: o.person, tense });
   }
   // a noun in the other number ("i libri" for "il libro") or with the other article
@@ -265,8 +267,8 @@ function check(status, checkBtn, nextBtn, drawTiles) {
   const sorted0 = (a) => a.map((c) => norm(c.text)).sort().join('|');
   const sameWords = ans.length === it.target.length && sorted0(ans) === sorted0(it.target);
   // any order the grammar accepts is right too ("io spesso mangio", a time word up front)
-  const freeOk = !exactOrder && sameWords && !checkOrder(ans.map((c) => ({ wordId: c.wordId, inf: !!it.s.tokens[c.index]?.inf })), W());
-  const alt = !exactOrder && (altOrders(it.target).find((v) => same(ans, v)) || (freeOk && ans));
+  const freeOk = state.pack !== 'de' && !exactOrder && sameWords && !checkOrder(ans.map((c) => ({ wordId: c.wordId, inf: !!it.s.tokens[c.index]?.inf })), W());
+  const alt = !exactOrder && ((state.pack !== 'de' && altOrders(it.target).find((v) => same(ans, v))) || (freeOk && ans));
   const ok = exactOrder || !!alt;
   // only the right words, in the wrong order: show what moved and why, and let them fix it
   const sorted = (a) => a.map((c) => norm(c.text)).sort().join('|');
@@ -401,6 +403,20 @@ function check(status, checkBtn, nextBtn, drawTiles) {
   nextBtn.focus();
 }
 
+/** German order, explained for the tile at j of the right answer. */
+function germanRule(tgt, j, s) {
+  const words = W();
+  const c = tgt[j];
+  const w = words[c.wordId];
+  const isVerb = (t) => words[t.wordId]?.forms && !s.tokens[t.index]?.inf && !t.part;
+  const sub = tgt.slice(0, j).reverse().find((t) => words[t.wordId]?.cat === 'link');
+  if (c.part || (w.forms && s.tokens[c.index]?.inf)) return { cat: 'verb-end', text: `“${c.text}” goes to the end of the clause.` };
+  if (isVerb(c) && sub && words[sub.wordId].sub) return { cat: 'verb-end', text: `After “${sub.text}” the verb goes to the end: “… ${c.text}”.` };
+  if (isVerb(c) && j > 0) return { cat: 'verb-second', text: `In German the verb comes second: “${tgt.slice(Math.max(0, j - 1), j + 1).map((x) => x.text).join(' ')}”.` };
+  if (w.cat === 'who' && j > 0 && isVerb(tgt[j - 1])) return { cat: 'verb-second', text: `When the sentence doesn't start with the subject, the subject comes right after the verb: “${tgt[j - 1].text} ${c.text}”.` };
+  return { cat: w.cat, text: j === 0 ? `“${c.text}” starts the sentence.` : `“${c.text}” comes after “${tgt[j - 1].text}”.` };
+}
+
 const phrase = (tiles) => `“${tiles.map((c) => c.text).join(' ')}”`;
 
 function showAnswer(status, it, ok, verdict = ok ? '✦ Correct' : 'Not quite', reasons = []) {
@@ -454,7 +470,7 @@ function orderFix(ans, tgt, s) {
   const cats = new Set();
   for (const c of moved) {
     const j = tgt.findIndex((t) => norm(t.text) === norm(c.text));
-    const r = orderRule(tgt.map((t) => ({ ...t, inf: !!s.tokens[t.index]?.inf })), j, W());
+    const r = state.pack === 'de' ? germanRule(tgt, j, s) : orderRule(tgt.map((t) => ({ ...t, inf: !!s.tokens[t.index]?.inf })), j, W());
     cats.add(r.cat);
     if (!reasons.includes(r.text)) reasons.push(r.text);
   }

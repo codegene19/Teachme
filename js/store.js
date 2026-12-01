@@ -62,7 +62,14 @@ function buildLookup(entries) {
     for (const [tense, list] of Object.entries(e.tenses || {})) list.forEach((f, i) => add(f, { id: e.id, person: i, tense }));
     [...(e.num || []), ...(e.agr || [])].forEach((f) => add(f, { id: e.id }));
     // every form of a noun: "i libri" is the star "un libro", many, with "the"
-    for (const [det, list] of Object.entries(e.nouns || {})) list.forEach((f, k) => add(f, { id: e.id, num: k ? 'pl' : 'sg', det }));
+    for (const [det, list] of Object.entries(e.nouns || {})) {
+      // "keinen Kaffee" is the star "einen Kaffee", with a "nicht" folded in
+      if (det === 'kein') list.forEach((f, k) => add(f, { id: e.id, num: k ? 'pl' : 'sg', det: 'indef', neg: true }));
+      else list.forEach((f, k) => add(f, { id: e.id, num: k ? 'pl' : 'sg', det }));
+    }
+    if (e.kein) add(e.kein, { id: e.id, neg: true });
+    (e.alias || []).forEach((f) => add(f, { id: e.id }));
+    if (e.pp) add(e.pp, { id: e.id, pp: true });
   }
   return (phrase) => exact.get(norm(phrase)) || loose.get(fold(norm(phrase))) || null;
 }
@@ -71,7 +78,7 @@ const edgeCache = new Map();
 function edgesFor(pack) {
   if (!pack) return [];
   if (edgeCache.has(pack.id)) return edgeCache.get(pack.id);
-  const resolve = buildLookup(pack.words.map((w) => ({ id: packWordId(pack.id, w.t), text: w.t, forms: w.f, num: w.n || w.g4, tenses: w.ft, nouns: w.nf })));
+  const resolve = buildLookup(pack.words.map((w) => ({ id: packWordId(pack.id, w.key || w.t), text: w.t, forms: w.f, num: w.n || w.g4, tenses: w.ft, nouns: w.nf, alias: w.alias, pp: w.split ? w.pp : null, kein: w.kein })));
   const edges = [];
   for (const s of pack.examples || []) {
     const { tokens } = parseInput(s, resolve);
@@ -81,7 +88,7 @@ function edgesFor(pack) {
   }
   // Words of the same level are linked in a chain, so every star has neighbours.
   for (let i = 0; i + 1 < pack.words.length; i++) {
-    if (pack.words[i].l && pack.words[i].l === pack.words[i + 1].l) edges.push([packWordId(pack.id, pack.words[i].t), packWordId(pack.id, pack.words[i + 1].t)]);
+    if (pack.words[i].l && pack.words[i].l === pack.words[i + 1].l) edges.push([packWordId(pack.id, pack.words[i].key || pack.words[i].t), packWordId(pack.id, pack.words[i + 1].key || pack.words[i + 1].t)]);
   }
   edgeCache.set(pack.id, edges);
   return edges;
@@ -122,13 +129,15 @@ function freshState(packId) {
 /** Create the pack's stars, or refresh their grammar if they already exist. */
 function addPackWords(s, p) {
   for (const pw of p.words) {
-    const id = packWordId(p.id, pw.t);
+    const id = packWordId(p.id, pw.key || pw.t);
     const grammar = {
       text: pw.t, cat: pw.c, lvl: pw.l || 0, gloss: pw.en || '',
       forms: pw.f || null, tenses: pw.ft || null, tense: pw.tense || null, num: pw.n || null, person: pw.p ?? null,
       also: pw.also || null, comma: !!pw.comma, joinComma: !!pw.joinComma, gal: p.levels ? galaxyIndex(pw.cefr) : 0,
       kind: pw.k || null, obj: pw.o || null, acts: pw.acts || null, scene: pw.sc || null,
       agr: pw.g4 || null, gender: pw.g || null, plural: !!pw.pl, nouns: pw.nf || null, det0: pw.d0 || null,
+      neg: !!pw.neg, split: !!pw.split, pp: pw.split ? pw.pp || null : null, kein: pw.kein || null, alias: pw.alias || null,
+      sub: !!pw.sub, inv: !!pw.inv,
     };
     const ex = s.words[id];
     if (ex) {
@@ -268,7 +277,7 @@ function rebuild() {
 }
 
 function applyGrammar() {
-  setGrammar({ invert: !!pack()?.invert, selfGender: state?.settings?.selfGender === 'f' ? 'f' : 'm' });
+  setGrammar({ invert: !!pack()?.invert, selfGender: state?.settings?.selfGender === 'f' ? 'f' : 'm', lang: pack()?.id || null });
 }
 
 // -------------------------------------------------------------- persistence
@@ -722,6 +731,10 @@ export function addCharacter(name, gender = null) {
 }
 
 /** Names ending in -a are usually feminine in Italian and Spanish (Giulia, Lucía); you can change it. */
-export const guessGender = (name) => (/a$/i.test(String(name).trim()) && !/^(luca|andrea|nicola|mattia|elia|tobia)$/i.test(String(name).trim()) ? 'f' : 'm');
+export const guessGender = (name) => {
+  const n = String(name).trim();
+  if (/^(camille|chloé|zoé|léa|marie|julie|sophie|claire|lucie|emma|anne|charlotte|louise|alice|élise|manon|inès|ines|lena|lea|mia|hanna|hannah|leonie|ines)$/i.test(n)) return 'f';
+  return /a$/i.test(n) && !/^(luca|andrea|nicola|mattia|elia|tobia|joshua|noa)$/i.test(n) ? 'f' : 'm';
+};
 
 export const characters = () => derived.list.filter((w) => w.character);

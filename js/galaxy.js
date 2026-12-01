@@ -322,7 +322,7 @@ export function writeStory(length = 3) {
 }
 
 // ------------------------------------------------------------ story mode
-const DEFAULT_CAST = { it: ['Marco', 'Giulia', 'Luca', 'Sofia'], es: ['Carlos', 'Lucía', 'Javier', 'Sofía'], en: ['Tom', 'Anna', 'Sam', 'Lily'] };
+const DEFAULT_CAST = { it: ['Marco', 'Giulia', 'Luca', 'Sofia'], es: ['Carlos', 'Lucía', 'Javier', 'Sofía'], fr: ['Louis', 'Camille', 'Hugo', 'Léa'], de: ['Lukas', 'Anna', 'Felix', 'Mia'], en: ['Tom', 'Anna', 'Sam', 'Lily'] };
 const story = { cast: null, place: '', timeline: 'arc', length: 5, branch: true };
 
 /** Story mode: name your characters, pick a setting and a timeline, and the stars write their story. */

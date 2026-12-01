@@ -18,7 +18,7 @@ function rank(t, words) {
   if (!w) return null;
   if (w.cat === 'link') return 0;
   if (w.cat === 'who') return 1;
-  if (w.cat === 'core' && NEG.test(w.text)) return 2;
+  if (w.neg || (w.cat === 'core' && NEG.test(w.text))) return 2;
   if (w.forms) return t.inf ? 5 : 3;
   const slot = slotOf(t, words);
   if (slot === 'thing' || slot === 'feeling' || w.cat === 'thing' || w.cat === 'feeling') return 6;
@@ -36,7 +36,14 @@ const clauses = (tokens, words) => {
   tokens.forEach((t, i) => {
     const w = words[t.wordId];
     const newSubject = w?.cat === 'who' && hasVerb && hasRest;
-    if ((w?.cat === 'link' || newSubject) && cur.length) { out.push(cur); cur = []; hasVerb = false; hasRest = false; }
+    // a second conjugated verb starts a new clause ("weil ich müde bin | trinke ich Kaffee")
+    const secondVerb = w?.forms && !t.inf && hasVerb;
+    if ((w?.cat === 'link' || newSubject || secondVerb) && cur.length) {
+      // the new verb's own subject, typed just before it, goes with it
+      const last = cur[cur.length - 1];
+      const carry = secondVerb && words[tokens[last]?.wordId]?.cat === 'who' && cur.filter((k) => words[tokens[k].wordId]?.cat === 'who').length > 1 ? cur.pop() : null;
+      out.push(cur); cur = carry != null ? [carry] : []; hasVerb = false; hasRest = false;
+    }
     cur.push(i);
     if (w?.forms && !t.inf) hasVerb = true;
     else if (hasVerb && w && w.cat !== 'link' && w.cat !== 'who') hasRest = true;
@@ -126,7 +133,7 @@ export function orderRule(seq, j, words) {
   const w = words[c.wordId];
   const isVerb = (t) => t && words[t.wordId]?.forms;
   const q = (...xs) => `“${xs.filter(Boolean).map((x) => x.text).join(' ')}”`;
-  if (w.cat === 'core' && NEG.test(w.text)) return { cat: 'neg', text: `“${c.text}” goes right before the verb: ${q(c, next)}.` };
+  if (w.neg || (w.cat === 'core' && NEG.test(w.text))) return { cat: 'neg', text: `“${c.text}” goes right before the verb: ${q(c, next)}.` };
   if (w.cat === 'freq') return { cat: 'freq', text: isVerb(prev) ? `How-often words go right after the verb: ${q(prev, c)}.` : `“${c.text}” goes here: ${q(prev, c, next)}.` };
   if (w.cat === 'time') return { cat: 'time', text: `Time words like “${c.text}” go at the start or the end of the sentence, not in the middle.` };
   if (w.cat === 'who') return { cat: 'who', text: next ? `The subject comes before its verb: ${q(c, next)}.` : `“${c.text}” goes here: ${q(prev, c)}.` };

@@ -20,6 +20,8 @@ const SPOTS = [
 const LANGS = [
   { id: 'it', sample: 'Io voglio un caffè.' },
   { id: 'es', sample: 'Yo quiero un café.' },
+  { id: 'fr', sample: 'Je veux un café.' },
+  { id: 'de', sample: 'Ich will einen Kaffee.' },
 ];
 
 export function runGenesis(onDone, { askLanguage = true } = {}) {

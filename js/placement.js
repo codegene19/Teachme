@@ -68,7 +68,8 @@ function formQ(p, band) {
     const en = englishShape(gloss(w), det, pl, !!w.pl);
     const options = shuffle([...new Set([...w.nf.def, ...w.nf.indef])]);
     if (options.length < 4) return null;
-    return { kind: 'noun', prompt: h('span', {}, 'How do you say ', h('b', { class: 'pl-word' }, `“${en}”`), '?'), options, answer };
+    const opts = shuffle([...new Set([...w.nf.def, ...w.nf.indef])].filter((x) => x !== answer)).slice(0, 3);
+    return { kind: 'noun', prompt: h('span', {}, 'How do you say ', h('b', { class: 'pl-word' }, `“${en}”`), p.id === 'de' ? ' (as the object)?' : '?'), options: shuffle([answer, ...opts]), answer };
   }
   // agreement: "lei è ___ (stanco)"
   const adj = p.words.filter((w) => w.g4 && w.c === 'feeling' && w.l <= Math.max(band.to, 3));

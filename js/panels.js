@@ -481,9 +481,9 @@ function switchTo(id, name, saved) {
 /** Which form describing words take when the subject is you (io, tu, noi / yo, tú, usted). */
 function genderSection() {
   const p = pack();
-  if (!p || p.id === 'en') return null;
-  const ex = p.id === 'es' ? ['cansado', 'cansada'] : ['stanco', 'stanca'];
-  const me = p.id === 'es' ? 'Yo estoy' : 'Io sono';
+  if (!p || p.id === 'en' || p.id === 'de') return null; // German feelings don't change
+  const ex = { es: ['cansado', 'cansada'], fr: ['fatigué', 'fatiguée'] }[p.id] || ['stanco', 'stanca'];
+  const me = { es: 'Yo estoy', fr: 'Je suis' }[p.id] || 'Io sono';
   const seg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Your grammatical gender' });
   const draw = () => fill(seg, [['m', `Masculine — ${me} ${ex[0]}`], ['f', `Feminine — ${me} ${ex[1]}`]].map(([v, label]) => {
     const on = (state.settings.selfGender || 'm') === v;

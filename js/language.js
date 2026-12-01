@@ -16,6 +16,8 @@
 // A token may carry `inf` (use the infinitive), `slot` (the sector a variable
 // orbits) and `person` (a subject implied by the verb form, e.g. "Voglio…").
 
+import { checkOrder } from './order.js';
+
 const APOS = /[’‘`´]/g;
 const STRIP = /[.,!?;:"“”„«»()[\]{}<>¿¡…]/g;
 
@@ -40,13 +42,15 @@ export function parseInput(text, resolve) {
   const raw = String(text ?? '').replace(APOS, "'");
   const endMatch = raw.trim().match(/([.?!])["”')]*$/);
   const end = endMatch ? endMatch[1] : null;
-  const parts = raw.replace(STRIP, ' ').split(/\s+/).filter(Boolean);
+  // elisions come apart ("j'ai" → "j'" + "ai") and phrases glue them back ("l'eau")
+  const parts = raw.replace(STRIP, ' ').split(/\s+/).filter(Boolean)
+    .flatMap((p) => { const m = p.match(/^((?:[a-zàâéèêîôûç]{1,2}|qu|jusqu|lorsqu|puisqu)')(.+)$/i); return m ? [m[1], m[2]] : [p]; });
   const tokens = [];
   let i = 0;
   while (i < parts.length) {
     let hit = null;
     for (let len = Math.min(6, parts.length - i); len >= 1; len--) {
-      const phrase = parts.slice(i, i + len).join(' ');
+      const phrase = parts.slice(i, i + len).join(' ').replace(/' /g, "'");
       const info = resolve(phrase);
       if (info) { hit = { phrase, info, len }; break; }
     }
@@ -57,11 +61,83 @@ export function parseInput(text, resolve) {
       if (hit.info.tense) tok.tense = hit.info.tense;
       if (hit.info.num) tok.num = hit.info.num;
       if (hit.info.det) tok.det = hit.info.det;
+      if (hit.info.neg) tok.neg = true;
+      if (hit.info.pp) tok.pp = true;
       tokens.push(tok);
       i += hit.len;
     } else { tokens.push({ text: parts[i], wordId: null }); i += 1; }
   }
   return { tokens, end };
+}
+
+/** Tokens in the canonical order (German is typed verb-second; the engine and English think canonical). */
+export function canonicalTokens(tokens, words) {
+  if (G.lang !== 'de') return tokens;
+  const fix = checkOrder(tokens, words);
+  return fix ? fix.order.map((k) => tokens[k]) : tokens;
+}
+
+const DE_WERDEN = ['werde', 'wirst', 'wird', 'werden', 'werdet', 'werden'];
+
+/**
+ * Typed text, made into tokens the engine understands:
+ *  German — "habe … gegessen" / "werde … essen" become one verb in the Perfekt / Futur,
+ *           and "kein Brot" becomes "nicht" + "Brot";
+ *  French — "ne … pas" typed as two words is one negation.
+ * Returns the tokens (unknown words keep wordId null).
+ */
+export function mergeTyped(tokens, words) {
+  const lang = G.lang;
+  let out = tokens.slice();
+  if (lang === 'de') {
+    const negId = Object.values(words).find((w) => w.neg)?.id;
+    const isLink = (t) => words[t?.wordId]?.cat === 'link';
+    for (let i = 0; i < out.length; i++) {
+      const t = out[i];
+      const w = words[t.wordId];
+      const werden = !t.wordId && DE_WERDEN.indexOf(String(t.text).toLowerCase());
+      const aux = w && (w.text === 'haben' || w.text === 'sein') && t.person != null && !t.tense ? 'past' : werden !== false && werden >= 0 ? 'fut' : null;
+      if (!aux) continue;
+      for (let j = i + 1; j < out.length && !isLink(out[j]); j++) {
+        const u = out[j];
+        const hit = aux === 'past' ? u.pp : (u.inf && words[u.wordId]?.forms);
+        if (!hit) continue;
+        const person = aux === 'fut' ? werden : t.person;
+        out[j] = { ...u, person, tense: aux, text: `${t.text} ${u.text}` };
+        delete out[j].pp; delete out[j].inf;
+        out.splice(i, 1);
+        i--;
+        break;
+      }
+    }
+    if (negId) out = out.flatMap((t) => (t.neg ? [{ wordId: negId, text: 'nicht', fromKein: true }, { ...t, neg: undefined }] : [t]));
+  }
+  if (lang === 'fr') {
+    // "pas" typed after the verb (spoken French often drops the "ne"): the negation belongs before it
+    let start = 0;
+    for (let k = 0; k <= out.length; k++) {
+      if (k < out.length && words[out[k]?.wordId]?.cat !== 'link') continue;
+      const clause = out.slice(start, k);
+      const v = clause.findIndex((t) => words[t.wordId]?.forms && !t.inf);
+      const n = clause.findIndex((t) => words[t.wordId]?.neg);
+      if (v >= 0 && n > v && !clause.slice(0, v).some((t) => words[t.wordId]?.neg)) {
+        const [neg] = out.splice(start + n, 1);
+        out.splice(start + v, 0, neg);
+      }
+      start = k + 1;
+    }
+    // "ne" … "pas": one negation per clause
+    let seen = false;
+    out = out.filter((t) => {
+      const w = words[t.wordId];
+      if (w?.cat === 'link') { seen = false; return true; }
+      if (!w?.neg) return true;
+      if (seen) return false;
+      seen = true;
+      return true;
+    });
+  }
+  return out;
 }
 
 /** The grammatical person governing token i: the nearest subject before it. */
@@ -165,13 +241,15 @@ export function clauseTenses(tokens, words, start = 'pres') {
   while (i < tokens.length) {
     let j = i + 1;
     while (j < tokens.length && words[tokens[j]?.wordId]?.cat !== 'link') j++;
-    let tense = null;
+    // a time word that sets a tense ("ieri", "gestern") wins; then a tense you typed;
+    // then a plain time word ("oggi", "morgen") means the present
+    let tense = null, plainTime = false;
     for (let k = i; k < j && !tense; k++) {
       const w = words[tokens[k]?.wordId];
-      if (w?.cat === 'time') tense = w.tense || 'pres';
+      if (w?.cat === 'time') { if (w.tense) tense = w.tense; else plainTime = true; }
     }
     for (let k = i; k < j && !tense; k++) if (tokens[k]?.tense) tense = tokens[k].tense;
-    tense = tense || prev;
+    tense = tense || (plainTime ? 'pres' : prev);
     for (let k = i; k < j; k++) out[k] = tense;
     prev = tense;
     i = j;
@@ -205,6 +283,28 @@ const opener = (end) => (G.invert && end === '?' ? '¿' : G.invert && end === '!
 
 /** One segment per token: { text, sep, wordId, index, isVar, cat, slot, gloss }. */
 export function sentenceSegments(tokens, words, { capitalize = true, end, tense: startTense = 'pres' } = {}) {
+  let segs;
+  if (G.lang === 'de') {
+    // German: work out every form in the canonical order, then place the words the German way
+    const fix = checkOrder(tokens, words);
+    const perm = fix ? fix.order : tokens.map((_, k) => k);
+    const ctoks = perm.map((k) => tokens[k]);
+    const raw = buildSegments(ctoks, words, startTense);
+    segs = germanOrder(raw, ctoks, words, end);
+    segs.tense = raw.tense;
+    segs.forEach((x) => { if (x.index != null) x.index = perm[x.index]; });
+  } else {
+    segs = buildSegments(tokens, words, startTense);
+    if (G.lang === 'fr') { const t = segs.tense; segs = frenchForms(segs, tokens, words); segs.tense = t; }
+  }
+  const first = segs.find((x) => x.kind === 'word');
+  if (first && capitalize) first.text = cap(first.text);
+  const open = capitalize && segs.length ? opener(end) : '';
+  if (open) segs.unshift({ kind: 'punct', text: open, sep: '' });
+  return segs;
+}
+
+function buildSegments(tokens, words, startTense) {
   const segs = [];
   const tenses = clauseTenses(tokens, words, startTense);
   tokens.forEach((t, i) => {
@@ -214,19 +314,152 @@ export function sentenceSegments(tokens, words, { capitalize = true, end, tense:
     if (segs.length && w.cat === 'link' && w.comma) sep = ', ';
     const person = personAt(tokens, words, i);
     const agree = w.agr ? agreeAt(tokens, words, i) : null;
-    let text = surface(w, t, person, tenses[i], agree);
-    if (!segs.length && capitalize) text = cap(text);
+    const text = surface(w, t, person, tenses[i], agree);
     segs.push({
       kind: 'word', text, sep, wordId: w.id, index: i, isVar: !!t.var, cat: w.cat,
       slot: t.slot || w.cat, gloss: w.nouns && w.gloss ? englishNoun(w, w.gloss.split(' / ')[0].replace(/\s*\([^)]*\)/g, '').trim(), t) : (w.gloss || ''), inflected: text.toLowerCase() !== w.text.toLowerCase(),
       tense: tenses[i], person, agree, noun: nounShape(w, t),
     });
   });
-  const open = capitalize && segs.length ? opener(end) : '';
-  if (open) segs.unshift({ kind: 'punct', text: open, sep: '' });
   segs.tense = tenses.last;
   return segs;
 }
+
+// ---------------------------------------------------------------- French
+const FR_VOWEL = /^[aeiouyàâäéèêëîïôöùûüh]/i;
+
+/**
+ * French: "ne…pas" wraps the verb (je ne mange pas, je n'ai pas mangé),
+ * after it un / une / des / du / de la become de (je ne mange pas de pain),
+ * and je / que / de / ne elide before a vowel (j'ai, parce qu'il; si → s'il).
+ */
+function frenchForms(segs, tokens, words) {
+  const drop = new Set();
+  let neg = null, wrapped = false;
+  segs.forEach((s) => {
+    const w = words[s.wordId];
+    if (w.cat === 'link') { neg = null; wrapped = false; return; }
+    if (w.neg) { neg = s; return; }
+    if (neg && !wrapped && w.forms && !tokens[s.index]?.inf) {
+      const [head, ...rest] = s.text.split(' ');
+      s.text = [`${FR_VOWEL.test(head) ? "n'" : 'ne '}${head}`, 'pas', ...rest].join(' ');
+      s.negated = true;
+      drop.add(neg);
+      wrapped = true;
+      return;
+    }
+    if (wrapped && w.cat === 'thing') {
+      const m = s.text.match(/^(?:(?:une|un|des|du|de la)\s+|de l')(.*)$/i);
+      if (m) { s.text = `${FR_VOWEL.test(m[1]) ? "d'" : 'de '}${m[1]}`; s.negDe = true; }
+    }
+  });
+  const out = segs.filter((s) => !drop.has(s));
+  for (let k = 0; k + 1 < out.length; k++) {
+    const a = out[k], b = out[k + 1];
+    if (b.sep !== ' ' || !FR_VOWEL.test(b.text)) continue;
+    const m = a.text.match(/^(.*?)(je|que|de|ne|si)$/i);
+    if (!m || (m[1] && !/[\s']$/.test(m[1]))) continue;
+    if (/^si$/i.test(m[2]) && !/^ils?\b/i.test(b.text)) continue;
+    a.text = `${m[1]}${m[2].slice(0, -1)}'`;
+    b.sep = '';
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- German
+/**
+ * German word order, from segments in the canonical order:
+ *  main clause      [time | subject] VERB [subject] … middle … [infinitive] [participle]
+ *  after deshalb…   deshalb VERB subject … middle … [infinitive] [participle]
+ *  after weil…      weil subject … middle … [infinitive] [participle] VERB
+ *  yes/no question  VERB subject … middle …?
+ * "habe gegessen" / "werde essen" split into the finite verb and the end part,
+ * and "nicht" + an indefinite or uncounted object becomes "kein".
+ */
+function germanOrder(segs, tokens, words, end) {
+  const clauses = [];
+  let cur = { link: null, segs: [] };
+  segs.forEach((s, k) => {
+    const w = words[s.wordId];
+    if (w.cat === 'link') {
+      const pair = words[segs[k - 1]?.wordId]?.cat === 'who' && words[segs[k + 1]?.wordId]?.cat === 'who';
+      if (!pair) { if (cur.link || cur.segs.length) clauses.push(cur); cur = { link: s, segs: [] }; return; }
+    }
+    // a second conjugated verb (or its subject, just before it) starts a new clause
+    if (w.forms && !tokens[s.index]?.inf && cur.segs.some((x) => words[x.wordId].forms && !tokens[x.index]?.inf)) {
+      const prev = cur.segs[cur.segs.length - 1];
+      const moved = prev && words[prev.wordId].cat === 'who' && cur.segs.filter((x) => words[x.wordId].cat === 'who').length > 1 ? cur.segs.pop() : null;
+      clauses.push(cur);
+      cur = { link: null, segs: moved ? [moved] : [] };
+    }
+    cur.segs.push(s);
+  });
+  clauses.push(cur);
+  const out = [];
+  clauses.forEach((c, ci) => {
+    const lw = c.link ? words[c.link.wordId] : null;
+    // after a sentence-opening "weil …" clause, the main clause starts with its verb
+    const afterSub = !lw && ci > 0 && clauses[ci - 1].link && words[clauses[ci - 1].link.wordId].sub && ci === 1 && !clauses[0].segs.length === false && segs[0] === clauses[0].link;
+    const type = afterSub ? 'inv' : !lw ? 'main' : lw.sub ? 'sub' : lw.inv ? 'inv' : 'coord';
+    const S = [], I = [], mid = { time: [], freq: [], thing: [], place: [], feeling: [], other: [] };
+    let V = null, R = null, N = null;
+    // the subject, including a pair ("Marco und Paolo")
+    const firstWho = c.segs.findIndex((s) => words[s.wordId].cat === 'who');
+    if (firstWho >= 0) {
+      S.push(c.segs[firstWho]);
+      if (words[c.segs[firstWho + 1]?.wordId]?.cat === 'link' && words[c.segs[firstWho + 2]?.wordId]?.cat === 'who') S.push(c.segs[firstWho + 1], c.segs[firstWho + 2]);
+    }
+    const front = type !== 'sub' && c.segs[0] && words[c.segs[0].wordId].cat === 'time' ? c.segs[0] : null;
+    c.segs.forEach((s) => {
+      if (S.includes(s) || s === front) return;
+      const w = words[s.wordId];
+      if (w.neg) { N = s; return; }
+      if (w.forms && tokens[s.index]?.inf) { I.push(s); return; }
+      if (w.forms && !V) {
+        V = s;
+        const [head, ...rest] = s.text.split(' ');
+        if (w.split && rest.length) { V = { ...s, text: head }; R = { ...s, text: rest.join(' '), gloss: '', part: 'end' }; }
+        return;
+      }
+      (mid[w.cat] || mid.other).push(s);
+    });
+    // nicht + ein Kaffee / Brot → kein Kaffee / kein Brot
+    if (N) {
+      const obj = mid.thing.find((s) => {
+        const w = words[s.wordId];
+        return (w.nouns && s.noun?.det === 'indef') || (!w.nouns && w.kein);
+      });
+      if (obj) {
+        const w = words[obj.wordId];
+        obj.text = w.nouns ? w.nouns.kein[s_pl(obj) ? 1 : 0] : w.kein;
+        obj.kein = true;
+        N = null;
+      }
+    }
+    if (front && type === 'inv') mid.time.unshift(front);
+    const middle = [...mid.time, ...mid.freq, ...mid.thing, ...(N ? [N] : []), ...mid.place, ...mid.feeling, ...mid.other];
+    // "hätte … wollen" needs an infinitive; used on its own it's "hätte … gewollt"
+    if (R && !I.length && words[V?.wordId]?.cat === 'modal') R.text = { wollen: 'gewollt', können: 'gekonnt', sollen: 'gesollt' }[R.text] || R.text;
+    const doubleInf = V && R && I.length && words[V.wordId].cat === 'modal';
+    const bracket = [...I, ...(R ? [R] : [])];
+    let order;
+    if (!V) order = [...(front ? [front] : []), ...S, ...middle, ...bracket];
+    else if (type === 'sub') order = [...S, ...(front ? [front] : []), ...middle, ...(doubleInf ? [V, ...bracket] : [...bracket, V])];
+    else if (type === 'inv') order = [V, ...S, ...middle, ...bracket];
+    else if (end === '?' && ci === 0 && !front) order = [V, ...S, ...middle, ...bracket];
+    else if (front) order = [front, V, ...S, ...middle, ...bracket];
+    else order = [...S, V, ...middle, ...bracket];
+    if (c.link) out.push(c.link);
+    if (afterSub && order[0]) order[0].afterSub = true;
+    out.push(...order);
+  });
+  out.forEach((s, k) => {
+    const w = words[s.wordId];
+    s.sep = k === 0 ? '' : s.afterSub ? ', ' : w?.cat === 'link' && w.comma && !(words[out[k - 1]?.wordId]?.cat === 'who' && words[out[k + 1]?.wordId]?.cat === 'who') ? ', ' : ' ';
+  });
+  return out;
+}
+const s_pl = (s) => !!s.noun?.pl;
 
 export const joinSegments = (segs) => segs.map((s) => s.sep + s.text).join('');
 

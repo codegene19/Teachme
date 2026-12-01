@@ -58,11 +58,13 @@ export function slipText(s) {
   if (s.kind === 'tense') return `${tenseName(s.from)} instead of ${tenseName(s.to)}`;
   if (s.kind === 'noun') {
     const es = pack()?.id === 'es';
-    return s.cat === 'number' ? `singular and plural nouns (${es ? 'el libro → los libros' : 'il libro → i libri'})` : `“the” and “a” (${es ? 'el libro / un libro' : 'il libro / un libro'})`;
+    const ex = { es: ['el libro → los libros', 'el libro / un libro'], fr: ['le livre → les livres', 'le livre / un livre'], de: ['das Buch → die Bücher', 'das Buch / ein Buch'] }[pack()?.id] || ['il libro → i libri', 'il libro / un libro'];
+    return s.cat === 'number' ? `singular and plural nouns (${ex[0]})` : `“the” and “a” (${ex[1]})`;
   }
   if (s.kind === 'agree') {
     const es = pack()?.id === 'es';
-    return s.cat === 'gender' ? `describing words in the right gender (${es ? 'cansado → cansada' : 'stanco → stanca'})` : `describing words in the right number (${es ? 'nuevo → nuevos' : 'nuovo → nuovi'})`;
+    const ex = { es: ['cansado → cansada', 'nuevo → nuevos'], fr: ['fatigué → fatiguée', 'neuf → neufs'] }[pack()?.id] || ['stanco → stanca', 'nuovo → nuovi'];
+    return s.cat === 'gender' ? `describing words in the right gender (${ex[0]})` : `describing words in the right number (${ex[1]})`;
   }
   if (s.kind === 'order') return `where ${ORDER_NAMES[s.cat] || 'words'} go in the sentence`;
   const w = state.words[s.id];

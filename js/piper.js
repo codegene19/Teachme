@@ -17,6 +17,14 @@ export const PIPER_VOICES = {
     { id: 'es_MX-claude-high', name: 'Claude', note: 'Mexico · high quality · 63 MB' },
     { id: 'es_MX-ald-medium', name: 'Ald', note: 'Mexico · male · 63 MB' },
   ],
+  fr: [
+    { id: 'fr_FR-siwis-medium', name: 'Siwis', note: 'France · female · 63 MB' },
+    { id: 'fr_FR-tom-medium', name: 'Tom', note: 'France · male · 63 MB' },
+  ],
+  de: [
+    { id: 'de_DE-thorsten-medium', name: 'Thorsten', note: 'Germany · male · 63 MB' },
+    { id: 'de_DE-eva_k-x_low', name: 'Eva', note: 'Germany · female · lighter · 20 MB' },
+  ],
   en: [
     { id: 'en_US-hfc_female-medium', name: 'HFC', note: 'US · female · 63 MB' },
     { id: 'en_US-lessac-medium', name: 'Lessac', note: 'US · 63 MB' },

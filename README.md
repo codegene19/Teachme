@@ -2,7 +2,7 @@
 
 > Fluency isn't fifty thousand words. It's fifty words, in endless orbits.
 
-Lexicosmos is a language-learning web app shaped like outer space, for **Italian** and **Spanish** (plus an English starter and a bring-your-own-language mode). You start in pure black, choose a language, then a single word. Every word you learn becomes a **star**. Every sentence you build becomes a **constellation** — a template whose words can be swapped out like variables. Link sentences together and you get **galaxies**: whole paragraphs.
+Lexicosmos is a language-learning web app shaped like outer space, for **Italian**, **Spanish**, **French** and **German** (plus an English starter and a bring-your-own-language mode). You start in pure black, choose a language, then a single word. Every word you learn becomes a **star**. Every sentence you build becomes a **constellation** — a template whose words can be swapped out like variables. Link sentences together and you get **galaxies**: whole paragraphs.
 
 The idea: you can't be fluent with 50,000 words if you aren't fluent with 50. A few dozen words that you truly own — plus the patterns that let each one slide into a thousand sentences — get you further than a huge vocabulary you can't use.
 
@@ -29,7 +29,7 @@ The verb follows the subject: switch *io* to *noi* and *voglio* becomes *vogliam
 | **Galaxy** | A paragraph: sentences joined by a full stop or a bridge star (*and, but, because, so…*). The links are variables too. |
 | **Mastery** | Every time a word appears in a sentence you make, hear or practise, its star grows — Spark → Flame → Star → Giant → Supernova. |
 
-1. **Genesis**: choose Italiano or Español, then pick your first word from the most-used words drifting in the dark. Each one shows its English meaning.
+1. **Genesis**: choose Italiano, Español, Français or Deutsch, then pick your first word from the most-used words drifting in the dark. Each one shows its English meaning.
 2. **Discover**: tap the faint stars connected to yours. Each one is a word that sits next to yours in a real sentence. Words are spoken aloud as they ignite.
 3. **Forge**: **double-click any star** (double-tap on a phone) to drop it into your sentence. Faint stars light up and join in one go. You can also tap a star and choose *Add to sentence*, or type a whole sentence. Then tap any word and choose **Make variable**. Click the coloured words, scroll over a variable, or hit **Shuffle** to spin the sentence. The counter shows how many sentences the pattern can make.
    **Word order check:** whatever you build or type, the Forge checks the order of roles in each clause — subject → *non/no* → verb → infinitive → object or description → place (time and how-often words may move). Words out of place turn orange, a note explains each with your own words (“*il pane* is what the action is done to — it comes after the verb: *mangio il pane*”), and **Fix the order** rearranges the sentence (or **Keep mine**). Fixes count toward your Order weak spots.
@@ -47,7 +47,7 @@ Hidden constellations (*First Light, Curiosity, Binary Star…*) appear in the s
 
 ### Galaxies A1 → C2
 
-Italian and Spanish each hold about 275 high-frequency words in 20 levels (11–17 per level). The levels are grouped into six galaxies that follow the CEFR scale, and each galaxy is its own cluster in the sky. Finish a level and its next words arrive as a meteor shower. Finish a galaxy and the camera flies out to the next one.
+Italian, Spanish, French and German each hold about 280–300 high-frequency words in 20 levels. The levels are grouped into six galaxies that follow the CEFR scale, and each galaxy is its own cluster in the sky. Finish a level and its next words arrive as a meteor shower. Finish a galaxy and the camera flies out to the next one.
 
 | Galaxy | Levels | What it adds |
 |---|---|---|
@@ -76,6 +76,15 @@ In Practice the tile bank includes the wrong gender or number, and feedback expl
 ### One or many, “the” or “a”
 
 Countable nouns have all four forms — *il libro, i libri, un libro, dei libri* · *el libro, los libros, un libro, unos libros* — with articles chosen by rule (*il / lo / l'*, *i / gli*, *un / uno / un'*, *dei / degli / delle*). Tap a noun in the Forge for **one / many** and **the / a**; a variable keeps that shape while it spins, and describing words follow it (*delle case nuove*). Typing *le case vecchie* is understood as it is. Generated sentences mix all four shapes, English prompts follow (“some books”, “the keys”), and Practice offers the other number or article, explaining it: “*i progetti* is plural, but the English says *the project*: *il progetto*”. Mass nouns (*il latte*, *agua*, *la libertà*) stay as they are.
+
+### French and German
+
+Both follow the same 20 levels, A1 to C2, with their own grammar handled by the engine:
+
+- **French** — *ne … pas* wraps the verb (*je ne mange pas*, *je n'ai pas mangé*), and after it *un / du / des* become *de* (*je ne mange pas de pain*); *je, que, si, de* elide before a vowel (*j'ai*, *parce qu'il*, *s'il*); passé composé, imparfait and futur; agreement (*elle est fatiguée*, *une voiture neuve*) and plurals (*le livre → les livres*, *des livres*).
+- **German** — the verb comes **second** (*Heute esse ich Brot*), the infinitive or participle goes to the **end** (*Ich will Brot essen*, *Gestern habe ich Brot gegessen*, *Nächste Woche werde ich…*), the verb goes **last** after *weil, wenn, obwohl, während…* (*…, weil du ein Buch hast*) and comes straight after *deshalb, also, trotzdem…*; a sentence that opens with a *weil* clause continues with the verb (*Weil ich müde bin, trinke ich Kaffee*); yes/no questions start with the verb (*Hast du ein Buch?*). Objects are in the accusative (*einen Kaffee*, *den Zug*), *nicht* + an indefinite or uncounted noun becomes *kein* (*Ich habe kein Geld*), and the polite *möchte / könnte / sollte* have their past with *hätte … wollen*. You can build or type German in any order: the engine places the words.
+
+Practice, Story Studio and the placement test explain the new rules too: “*Before a vowel, je becomes j'*”, “*After ne … pas, du becomes de*”, “*When the sentence starts with gestern, the verb comes next and then the subject*”, “*After weil the verb goes to the end*”, “*As the object it takes the accusative: den Kaffee*”. Piper voices: Siwis and Tom (French), Thorsten and Eva (German).
 
 ### Several languages, nothing lost
 
@@ -197,6 +206,7 @@ Without the script, any static server works (`python3 -m http.server 8000`) or G
 | `js/daily.js` | Daily orbit: plan, ring, calendar, streak |
 | `js/packs/it-nouns.js`, `js/packs/es-nouns.js` | Singular and plural of every countable noun (articles are added by rule) |
 | `js/placement.js` | Placement test |
+| `js/packs/fr.js`, `js/packs/de.js` | French and German: 20 levels, conjugations, nouns (genders, plurals, accusative / kein), links that move the German verb |
 | `js/packs/sense.js` | Kinds of noun and what each verb takes, so generated sentences make sense |
 | `js/studio.js` | Story Studio: write your own story with checked, explained corrections |
 | `js/order.js` | Word-order rules: checks any sentence, suggests the fix, explains each move |

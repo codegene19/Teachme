@@ -7,7 +7,7 @@ import {
 } from './store.js';
 import {
   sentenceSegments, sentenceText, countTokens, formatBig, parseInput, formulaParts, pickRandom, optionsFor,
-  personAt, surface, slotOf, clauseTenses, agreeAt, nounShape,
+  personAt, surface, slotOf, clauseTenses, agreeAt, nounShape, mergeTyped,
 } from './language.js';
 import { randomSentence, canGenerate } from './generate.js';
 import { app, h, fill, $, icon, toast, showPopover, hidePopover, isPopoverOpen } from './ui.js';
@@ -171,7 +171,8 @@ const orderKey = (toks) => toks.map((t) => `${t.wordId}${t.inf ? ':i' : ''}`).jo
 function renderOrder() {
   const f = F();
   const words = state.words;
-  const fix = f.tokens.length >= 3 ? checkOrder(f.tokens, words) : null;
+  // German: the engine places the words itself (verb second, the rest at the end), so chip order is free
+  const fix = f.tokens.length >= 3 && state.pack !== 'de' ? checkOrder(f.tokens, words) : null;
   if (!fix || keptOrders.has(orderKey(f.tokens))) { orderEl.hidden = true; fill(orderEl); return; }
   fix.moved.forEach((i) => chipEl(i)?.classList.add('misplaced'));
   const better = fix.order.map((i) => f.tokens[i]);
@@ -413,7 +414,9 @@ export function addWordToken(id, { fromMap = false } = {}) {
 }
 
 function submitText(text) {
-  const { tokens, end } = parseInput(text, resolveText);
+  const parsed = parseInput(text, resolveText);
+  const tokens = mergeTyped(parsed.tokens, state.words);
+  const { end } = parsed;
   if (!tokens.length) return;
   unlockAudio();
   const created = [];

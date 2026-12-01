@@ -106,6 +106,44 @@ const QUESTION = 'truth idea view decision value nuance';
 const NEGLECT = 'nuance issue risk';
 const without = (list, ...kinds) => list.split(' ').filter((k) => !kinds.includes(k)).join(' ');
 
+const FR_KINDS = {
+  'un café': 'drink', "de l'eau": 'drink', 'du lait': 'drink', 'du vin': 'drink', 'un thé': 'drink', 'une bière': 'drink',
+  'une pizza': 'dish', 'le dîner': 'dish', 'le déjeuner': 'dish', 'le petit-déjeuner': 'dish',
+  'du pain': 'food', 'une pomme': 'food', 'du fromage': 'food', 'une glace': 'food',
+  'un livre': 'book', 'une lettre': 'letter', 'le menu': 'menu', 'une histoire': 'tale',
+  'du temps': 'time', "de l'argent": 'money', 'une voiture': 'vehicle', 'le train': 'service',
+  'un téléphone': 'item', 'les clés': 'keys', 'un cadeau': 'gift', 'un sac': 'container', 'un parapluie': 'container',
+  'un travail': 'job', 'une carrière': 'job', 'le résultat': 'goal', 'un objectif': 'goal', "l'expérience": 'goal', 'le succès': 'goal',
+  'un compromis': 'deal', 'une maison': 'house', 'une chambre': 'room', 'une table': 'furniture',
+  'un film': 'watch', 'une photo': 'watch', 'la musique': 'listen', 'une chanson': 'song', 'un ami': 'person',
+  'un billet': 'ticket', 'le billet de train': 'ticket', "l'addition": 'bill', 'un rendez-vous': 'event', 'une réunion': 'meeting',
+  'les courses': 'errand', 'les devoirs': 'errand', 'le musée': 'place', 'la ville': 'place', 'le français': 'lang', 'un voyage': 'trip',
+  'un conseil': 'advice', 'une information': 'advice', 'le nom': 'name', 'le chemin': 'way', 'le fil': 'thread', 'la leçon': 'lesson',
+  'une idée': 'idea', 'le projet': 'idea', 'la solution': 'idea', 'un plan': 'idea', 'le point de vue': 'view', 'une décision': 'decision',
+  'le problème': 'issue', 'un défi': 'issue', 'un dilemme': 'issue', 'le risque': 'risk', 'la complexité': 'risk', 'les conséquences': 'risk',
+  'la situation': 'situation', "l'avenir": 'truth', 'la vérité': 'truth', 'le monde': 'truth',
+  'la liberté': 'value', 'la nature': 'value', 'les apparences': 'value', 'les détails': 'nuance', 'les nuances': 'nuance', "l'occasion": 'chance',
+};
+
+const DE_KINDS = {
+  'einen Kaffee': 'drink', Wasser: 'drink', Milch: 'drink', Wein: 'drink', 'einen Tee': 'drink', 'ein Bier': 'drink',
+  'eine Pizza': 'dish', 'das Abendessen': 'dish', 'das Mittagessen': 'dish', 'das Frühstück': 'dish',
+  Brot: 'food', 'einen Apfel': 'food', Käse: 'food', 'ein Eis': 'food',
+  'ein Buch': 'book', 'einen Brief': 'letter', 'die Speisekarte': 'menu', 'eine Geschichte': 'tale',
+  Zeit: 'time', Geld: 'money', 'ein Auto': 'vehicle', 'den Zug': 'service',
+  'ein Handy': 'item', 'die Schlüssel': 'keys', 'ein Geschenk': 'gift', 'eine Tasche': 'container', 'einen Regenschirm': 'container',
+  'einen Job': 'job', 'eine Karriere': 'job', 'das Ergebnis': 'goal', 'ein Ziel': 'goal', 'die Erfahrung': 'goal', 'den Erfolg': 'goal',
+  'einen Kompromiss': 'deal', 'ein Haus': 'house', 'ein Zimmer': 'room', 'einen Tisch': 'furniture',
+  'einen Film': 'watch', 'ein Foto': 'watch', Musik: 'listen', 'ein Lied': 'song', 'einen Freund': 'person',
+  'eine Fahrkarte': 'ticket', 'die Zugfahrkarte': 'ticket', 'die Rechnung': 'bill', 'einen Termin': 'event', 'eine Besprechung': 'meeting',
+  'den Einkauf': 'errand', 'die Hausaufgaben': 'errand', 'das Museum': 'place', 'die Stadt': 'place', Deutsch: 'lang', 'eine Reise': 'trip',
+  'einen Tipp': 'advice', 'eine Information': 'advice', 'den Namen': 'name', 'den Weg': 'way', 'den Faden': 'thread', 'die Lektion': 'lesson',
+  'eine Idee': 'idea', 'das Projekt': 'idea', 'die Lösung': 'idea', 'einen Plan': 'idea', 'den Standpunkt': 'view', 'eine Entscheidung': 'decision',
+  'das Problem': 'issue', 'eine Herausforderung': 'issue', 'ein Dilemma': 'issue', 'das Risiko': 'risk', 'die Komplexität': 'risk', 'die Folgen': 'risk',
+  'die Situation': 'situation', 'die Zukunft': 'truth', 'die Wahrheit': 'truth', 'die Welt': 'truth',
+  'die Freiheit': 'value', 'die Natur': 'value', 'den Schein': 'value', 'die Details': 'nuance', 'die Nuancen': 'nuance', 'die Gelegenheit': 'chance',
+};
+
 export const SENSE = {
   it: {
     kinds: IT_KINDS,
@@ -141,6 +179,40 @@ export const SENSE = {
       afrontar: FACE, alcanzar: 'goal deal', obtener: OBTAIN, mejorar: IMPROVE, compartir: SHARE, superar: 'issue situation',
       gestionar: MANAGE, construir: 'idea job', aprovechar: 'chance', descuidar: NEGLECT, 'echar de menos': 'place food dish',
       'poner en duda': QUESTION, subestimar: 'issue risk situation', 'hacer frente a': FACE,
+    },
+  },
+  fr: {
+    kinds: FR_KINDS,
+    objects: {
+      vouloir: WANT, voudrais: WANT, avoir: HAVE, manger: 'food dish', boire: 'drink', prendre: TAKE, acheter: BUY,
+      écrire: WRITE, ouvrir: OPEN, fermer: CLOSE, nettoyer: CLEAN, faire: MAKE, voir: SEE, chercher: LOOK_FOR,
+      appeler: 'person', rencontrer: 'person', vendre: SELL, lire: READ, apporter: BRING, regarder: 'watch person place',
+      écouter: 'listen song lesson advice person tale', chanter: 'song', jouer: 'listen song', préférer: PREFER, trouver: FIND,
+      attendre: 'person service dish letter', perdre: LOSE, choisir: CHOOSE, offrir: GIVE, cuisiner: 'dish', payer: PAY,
+      commander: 'food dish drink', visiter: 'place', apprendre: 'lang lesson name way', réserver: BOOK, utiliser: USE,
+      oublier: FORGET, retenir: REMEMBER, connaître: 'person place lang way', raconter: 'tale idea',
+      comprendre: UNDERSTAND, expliquer: EXPLAIN, résoudre: 'issue situation', discuter: DISCUSS, développer: 'idea view',
+      proposer: 'idea decision deal', organiser: ORGANISE, affronter: FACE, atteindre: 'goal deal', obtenir: OBTAIN,
+      améliorer: IMPROVE, partager: SHARE, surmonter: 'issue situation', gérer: MANAGE, construire: 'idea job',
+      saisir: 'chance', négliger: `${NEGLECT} person`, taquiner: 'person', 'remettre en question': QUESTION,
+      'sous-estimer': 'issue risk situation', assumer: FACE,
+    },
+  },
+  de: {
+    kinds: DE_KINDS,
+    objects: {
+      wollen: WANT, möchten: WANT, haben: HAVE, essen: 'food dish', trinken: 'drink', nehmen: TAKE, kaufen: BUY,
+      schreiben: WRITE, öffnen: OPEN, schließen: CLOSE, putzen: CLEAN, machen: MAKE, sehen: SEE, suchen: LOOK_FOR,
+      rufen: 'person', treffen: 'person', verkaufen: SELL, lesen: READ, bringen: BRING, gucken: 'watch',
+      hören: 'listen song lesson advice tale', singen: 'song', spielen: 'listen song', bevorzugen: PREFER, finden: FIND,
+      erwarten: 'person service letter', verlieren: LOSE, wählen: CHOOSE, schenken: GIVE, kochen: 'dish', bezahlen: PAY,
+      bestellen: 'food dish drink', besuchen: 'place person', lernen: 'lang lesson name way', buchen: BOOK, benutzen: USE,
+      vergessen: FORGET, behalten: REMEMBER, kennen: 'person place lang way', erzählen: 'tale idea',
+      verstehen: UNDERSTAND, erklären: EXPLAIN, lösen: 'issue situation', besprechen: DISCUSS, entwickeln: 'idea view',
+      empfehlen: 'idea book watch advice', organisieren: ORGANISE, bewältigen: FACE, erreichen: 'goal deal', bekommen: OBTAIN,
+      verbessern: IMPROVE, teilen: SHARE, überwinden: 'issue situation', leiten: MANAGE, bauen: 'idea job house',
+      nutzen: 'chance', vernachlässigen: `${NEGLECT} person`, necken: 'person', hinterfragen: QUESTION,
+      unterschätzen: 'issue risk situation', akzeptieren: FACE,
     },
   },
 };
