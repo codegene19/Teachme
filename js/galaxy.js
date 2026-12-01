@@ -49,6 +49,7 @@ export function initGalaxy() {
       h('button', { class: 'btn', onclick: speakAll }, icon('speak', 16), h('span', {}, 'Hear')),
       h('button', { class: 'btn accent-btn', onclick: () => writeStory() }, icon('spark', 16), h('span', {}, 'Write a story')),
       h('button', { class: 'btn', onclick: () => storyMode() }, icon('star', 16), h('span', {}, 'Story mode…')),
+      h('button', { class: 'btn', onclick: () => app.studio?.open() }, icon('book', 16), h('span', {}, 'Write my own…')),
       h('span', { class: 'grow' }),
       h('button', { class: 'btn ghost', onclick: newDraft }, 'New'),
       saveBtn));

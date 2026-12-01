@@ -66,11 +66,34 @@ export function parseInput(text, resolve) {
 
 /** The grammatical person governing token i: the nearest subject before it. */
 export function personAt(tokens, words, i) {
+  const s = subjectAt(tokens, words, i);
+  return s ? s.person : tokens[i]?.person ?? 0;
+}
+
+const isAnd = (w) => w?.cat === 'link' && /^(and|e|y)$/i.test(String(w.gloss || w.text).split(' / ')[0].trim());
+
+/**
+ * The subject governing token i: the nearest one before it — or two joined by
+ * "e / y" ("Marco e Paolo vedono", "io e Giulia andiamo"), which together are
+ * plural: noi if one is "io", voi if one is "tu", otherwise loro; masculine
+ * unless both are feminine. Returns { person, g, own, at } or null.
+ */
+export function subjectAt(tokens, words, i) {
   for (let j = i - 1; j >= 0; j--) {
     const w = words[tokens[j]?.wordId];
-    if (w && w.person != null) return w.person;
+    if (!w || w.person == null) continue;
+    const one = { person: w.person, g: w.gender || G.selfGender || 'm', own: !w.gender, at: j };
+    const and = words[tokens[j - 1]?.wordId];
+    const other = words[tokens[j - 2]?.wordId];
+    if (isAnd(and) && other?.person != null) {
+      const ps = [other.person, w.person];
+      const person = ps.includes(0) || ps.includes(3) ? 3 : ps.includes(1) || ps.includes(4) ? 4 : 5;
+      const gs = [other.gender || G.selfGender || 'm', one.g];
+      return { person, g: gs.every((x) => x === 'f') ? 'f' : 'm', own: !other.gender && !w.gender, at: j, pair: true };
+    }
+    return one;
   }
-  return tokens[i]?.person ?? 0;
+  return null;
 }
 
 /** The shape of a noun in this slot: { det: 'def' | 'indef', pl }. The token's choice wins over the word's own. */
@@ -123,10 +146,8 @@ export function agreeAt(tokens, words, i) {
     }
     return { g: 'm', pl: false, with: -1 };
   }
-  for (let j = i - 1; j >= 0; j--) {
-    const o = words[tokens[j]?.wordId];
-    if (o && o.person != null) return { g: o.gender || G.selfGender || 'm', pl: o.person >= 3, with: j, own: !o.gender };
-  }
+  const sub = subjectAt(tokens, words, i);
+  if (sub) return { g: sub.g, pl: sub.person >= 3, with: sub.at, own: sub.own };
   const p = tokens[i]?.person ?? 0;
   return { g: G.selfGender || 'm', pl: p >= 3, with: -1, own: true };
 }

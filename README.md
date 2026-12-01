@@ -85,6 +85,19 @@ On the first screen, **Know some Italian/Spanish already? Find your level** runs
 
 After any Practice answer, and in the Forge, **Say it** listens while you say the sentence (the browser's speech recognition: Chrome, Edge, Safari, Android). Each word is marked heard or missed, with a score and what was heard. Where speech recognition isn't available the button says so.
 
+### Story Studio — write your own
+
+The **Story** button in the dock (or `W`, or Galaxy → *Write my own…*) opens a page where you write a story yourself, one sentence at a time. Give it a title and characters (new names become characters with *he / she*), tap quick words to insert subjects, time words and bridges, and press **Check**. The sentence comes back the way it should read, every change underlined and explained:
+
+- *Ieri Marco mangia* → *ha mangiato* — “*ieri* puts the sentence in the passato prossimo”
+- *lei è stanco* → *stanca* — it describes *lei* (feminine singular)
+- *voglio mangio* → *voglio mangiare* — after *voglio* the verb stays in the infinitive
+- *io comprare* → *io compro*; *la libro* → *il libro*; *el casa nuevo* → *la casa nueva*
+- *Marco e Paolo vede* → *vedono* — two subjects joined by *e / y* are plural (*io e Marco* → *noi*)
+- word order, with *Fix the order* or *Keep mine*
+
+You also see what it means in English. Unknown words can be added as stars (or, for names, as characters), and pack words you haven't lit yet light up when you use them. **Need an idea?** offers next sentences with your characters to start from. The story is saved as you go; **Save as a book** puts it in Logbook → Galaxies, and **Open in Galaxy** lets you spin its words.
+
 ### Branching stories
 
 Story mode now asks **how it unfolds**. With *You choose what happens*, the first sentence is given, then each step offers two different next sentences (A or B, with English) — different actions, places, outcomes — plus *Other options* and *End the story here*. Your pick is read aloud and the story moves along its timeline. At the end, **Save as a book**: books are listed first in Logbook → Galaxies, and every word in them is still a variable.
@@ -113,7 +126,7 @@ There's also an English starter (80 words, revealed through their neighbours rat
 
 ### Keyboard
 
-`F` Forge · `R` surprise sentence · `T` write a story · `G` Galaxy · `E` Eclipse · `P` Practice · `O` daily orbit · `D` Drift · `L` Logbook · `N` new word · `S` shuffle · `V` hear · `0` show everything · `Esc` close
+`F` Forge · `R` surprise sentence · `T` write a story · `G` Galaxy · `E` Eclipse · `W` Story Studio · `P` Practice · `O` daily orbit · `D` Drift · `L` Logbook · `N` new word · `S` shuffle · `V` hear · `0` show everything · `Esc` close
 
 Drag to pan, scroll or pinch to zoom. Double-click a star to add it to your sentence; double-click empty space to dive in.
 
@@ -181,6 +194,7 @@ Without the script, any static server works (`python3 -m http.server 8000`) or G
 | `js/packs/it-nouns.js`, `js/packs/es-nouns.js` | Singular and plural of every countable noun (articles are added by rule) |
 | `js/placement.js` | Placement test |
 | `js/packs/sense.js` | Kinds of noun and what each verb takes, so generated sentences make sense |
+| `js/studio.js` | Story Studio: write your own story with checked, explained corrections |
 | `js/order.js` | Word-order rules: checks any sentence, suggests the fix, explains each move |
 | `js/memory.js` | Spaced-review schedule, star dimming |
 | `js/english.js` | English renderings of generated sentences (person, tense, negation, modals, adverb order) |

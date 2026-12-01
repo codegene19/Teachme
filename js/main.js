@@ -18,6 +18,7 @@ import { initEclipse } from './eclipse.js';
 import { initPractice } from './practice.js';
 import { initPwa } from './pwa.js';
 import { initDaily } from './daily.js';
+import { initStudio } from './studio.js';
 import { dueIds } from './memory.js';
 import { checkMissions, pendingMissions, doneCount, MISSIONS } from './missions.js';
 import { runGenesis } from './genesis.js';
@@ -55,6 +56,7 @@ initEclipse();
 initPractice();
 initPwa();
 initDaily();
+initStudio();
 
 function igniteFromMap(id) {
   unlockAudio();
@@ -306,6 +308,11 @@ const UNLOCKS = {
     body: 'One word of your sentence goes dark. Listen, then find it. Practice that sticks.',
     test: () => app.eclipse.available(),
   },
+  story: {
+    name: 'Story', short: 'write your own story, with corrections', title: 'Story Studio is open', open: () => app.studio.open(),
+    body: 'Write your own story, one sentence at a time. Each sentence is checked and corrected — verbs, agreement, word order — before it goes in.',
+    test: () => app.studio.available(),
+  },
   practice: {
     name: 'Practice', short: 'translate sentences, review fading stars', title: 'Practice is online', open: () => app.practice.open(),
     body: 'Build sentences from English prompts. Stars you have not used in a while dim — Review brings them back.',
@@ -390,6 +397,7 @@ const ACTIONS = {
   galaxy: () => app.galaxy.toggle(),
   eclipse: () => app.eclipse.start(),
   practice: () => app.practice.open(),
+  story: () => app.studio.open(),
   drift: () => app.drift.start(),
   log: () => app.log.toggle(),
   fit: () => space.fitAll(),
@@ -435,6 +443,7 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'e' && unlocked('eclipse')) app.eclipse.start();
   else if (k === 'p' && unlocked('practice')) app.practice.open();
   else if (k === 'o' && app.practice.available()) app.daily.open();
+  else if (k === 'w' && unlocked('story')) app.studio.open();
   else if (k === 'd' && unlocked('drift')) app.drift.start();
   else if (k === 'l') app.log.toggle();
   else if (k === 'n') app.panels.addWordDialog();
