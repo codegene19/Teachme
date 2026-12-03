@@ -111,6 +111,15 @@ The **Story** button in the dock (or `W`, or Galaxy → *Write my own…*) opens
 
 You also see what it means in English. Unknown words can be added as stars (or, for names, as characters), and pack words you haven't lit yet light up when you use them. **Need an idea?** offers next sentences with your characters to start from. The story is saved as you go; **Save as a book** puts it in Logbook → Galaxies, and **Open in Galaxy** lets you spin its words.
 
+### Questions and answers
+Practice has a **Q&A** tab for conversation. You hear a question — “*Dove hai mangiato la pizza?*”, “*Où est-ce que tu as mangé la pizza ?*”, “*Wo hast du die Pizza gegessen?*” — and answer it with a full sentence about yourself: “*Io ho mangiato la pizza a Roma.*” The question is asked the way each language asks it. Italian and Spanish drop the subject. French uses *est-ce que*. German puts the verb right after the question word. The tricky tiles are the ones you hear in the question: if you answer with *hai* instead of *ho*, or *hast* instead of *habe*, Practice explains that the verb has to change with the person.
+
+### The mistake notebook
+Every slip in Practice, Eclipse and Story Studio goes into the Logbook's **Notebook**. Each entry shows what you wrote (struck through), the right version and the rule that explains it. **Review my mistakes** asks each one again and reminds you what you wrote last time. Get one right twice in a row and it moves to *Learned*. You can also mark entries learned yourself, hear them, or delete them.
+
+### English that reads right
+The English line under every sentence now asks questions properly. It adds *do / did* where English needs them (“*Where did you eat the pizza?*”, “*Do you have a book?*”) and moves the helper verb to the front (“*Can you swim?*”, “*Will you come tomorrow?*”).
+
 ### Branching stories
 
 Story mode now asks **how it unfolds**. With *You choose what happens*, the first sentence is given, then each step offers two different next sentences (A or B, with English) — different actions, places, outcomes — plus *Other options* and *End the story here*. Your pick is read aloud and the story moves along its timeline. At the end, **Save as a book**: books are listed first in Logbook → Galaxies, and every word in them is still a variable.
@@ -208,6 +217,8 @@ Without the script, any static server works (`python3 -m http.server 8000`) or G
 | `js/placement.js` | Placement test |
 | `js/packs/fr.js`, `js/packs/de.js` | French and German: 20 levels, conjugations, nouns (genders, plurals, accusative / kein), links that move the German verb |
 | `js/packs/sense.js` | Kinds of noun and what each verb takes, so generated sentences make sense |
+| `js/qa.js` | Questions and answers: a question in each language's own style, made from a generated statement, with its answer |
+| `js/notebook.js` | The mistake notebook: keeps slips with the right version and the rules, and retires them after two right reviews |
 | `js/studio.js` | Story Studio: write your own story with checked, explained corrections |
 | `js/order.js` | Word-order rules: checks any sentence, suggests the fix, explains each move |
 | `js/memory.js` | Spaced-review schedule, star dimming |

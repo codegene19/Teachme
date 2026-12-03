@@ -12,11 +12,14 @@ import { litSeries, answerSeries, accuracy, practiceStreak, weakSpots, slipText 
 import { dueIds, dueLabel } from './memory.js';
 import { lineChart, answerBars } from './charts.js';
 import { calendar, orbitStreak } from './daily.js';
+import { mistakes, openMistakes, reviewable, setLearned, removeMistake } from './notebook.js';
+import { speak } from './sfx.js';
+import { speechOpts } from './panels.js';
 
 const root = $('#log');
 let tab = 'stars';
 let bodyEl, tabsEl;
-const TABS = [['stars', 'Stars'], ['constellations', 'Constellations'], ['galaxies', 'Galaxies'], ['missions', 'Journey'], ['progress', 'Progress']];
+const TABS = [['stars', 'Stars'], ['constellations', 'Constellations'], ['galaxies', 'Galaxies'], ['missions', 'Journey'], ['progress', 'Progress'], ['notebook', 'Notebook']];
 
 export function initLog() {
   tabsEl = h('div', { class: 'tabs', role: 'tablist' });
@@ -52,13 +55,14 @@ function render() {
     galaxies: Object.keys(state.galaxies).length,
     missions: levelProgress() ? `lv ${levelProgress().level}` : `${doneCount()}/${MISSIONS.length}`,
     progress: (() => { const a = accuracy(7); return a ? `${a.pct}%` : ''; })(),
+    notebook: openMistakes().length || '',
   };
   fill(tabsEl, ...TABS.map(([id, label]) => h('button', {
     class: 'tab' + (tab === id ? ' active' : ''), role: 'tab', 'aria-selected': String(tab === id),
     onclick: () => { tab = id; render(); },
   }, label, h('small', {}, String(counts[id])))));
   const scroll = bodyEl.scrollTop;
-  fill(bodyEl, ...({ stars, constellations, galaxies, missions, progress }[tab])());
+  fill(bodyEl, ...({ stars, constellations, galaxies, missions, progress, notebook }[tab])());
   bodyEl.scrollTop = scroll;
 }
 
@@ -235,5 +239,42 @@ function progress() {
           h('small', {}, `${n} slip${n === 1 ? '' : 's'}${slip.kind === 'word' && state.words[slip.id] ? ` · ${dueLabel(state.words[slip.id])}` : ''}`)),
         canPractise ? h('button', { class: 'btn small ghost', onclick: () => app.practice.open('focus', { slip }) }, 'Practise') : null)))
       : h('p', { class: 'lede dim' }, 'Mistakes in Practice and Eclipse show up here — which person, tense or word trips you up — with a button to train just that.'),
+  ];
+}
+
+// ------------------------------------------------------------ notebook
+let notebookShow = 'open';
+
+function notebook() {
+  const all = mistakes();
+  const open = all.filter((e) => !e.learned);
+  const learned = all.filter((e) => e.learned);
+  const list = notebookShow === 'open' ? open : learned;
+  const ago = (t) => {
+    const d = (Date.now() - t) / 864e5;
+    return d < 1 / 24 ? 'just now' : d < 1 ? `${Math.round(d * 24)} h ago` : d < 2 ? 'yesterday' : `${Math.round(d)} days ago`;
+  };
+  if (!all.length) return [h('p', { class: 'lede' }, 'Your mistakes will collect here — from Practice, Eclipse and Story Studio — each with the right version and the rule. Review them, and once you get one right twice it moves to “learned”.')];
+  const card = (e) => h('div', { class: `entry mistake${e.learned ? ' learned' : ''}` },
+    h('div', { class: 'entry-head' },
+      h('span', { class: 'pill' }, e.from), e.times > 1 ? h('span', { class: 'pill warn-pill' }, `${e.times}×`) : null,
+      h('span', { class: 'grow' }), h('small', { class: 'dim' }, ago(e.at))),
+    e.question ? h('p', { class: 'mk-q' }, h('span', { class: 'field-label' }, 'Question: '), e.question) : null,
+    h('p', { class: 'mk-yours' }, h('span', { class: 'field-label' }, 'You: '), h('s', {}, e.yours)),
+    h('p', { class: 'mk-right serif' }, h('span', { class: 'field-label' }, 'Right: '), e.right),
+    e.rules?.length ? h('ul', { class: 'reasons' }, e.rules.map((r) => h('li', {}, r))) : null,
+    e.english ? h('p', { class: 'mk-en' }, e.english) : null,
+    h('div', { class: 'entry-tools' },
+      h('button', { class: 'btn small ghost', onclick: () => speak(e.right, speechOpts()) }, icon('speak', 14), 'Hear'),
+      h('span', { class: 'grow' }),
+      h('button', { class: 'btn small ghost', onclick: () => { setLearned(e.id, !e.learned); render(); } }, e.learned ? 'Back to learn' : 'Learned'),
+      confirmDelete(() => { removeMistake(e.id); render(); })));
+  return [
+    h('div', { class: 'row wrap notebook-head' },
+      h('button', { class: `tense-tab${notebookShow === 'open' ? ' active' : ''}`, style: { '--c': 'var(--accent)' }, onclick: () => { notebookShow = 'open'; render(); } }, `To learn · ${open.length}`),
+      h('button', { class: `tense-tab${notebookShow === 'learned' ? ' active' : ''}`, style: { '--c': 'var(--accent)' }, onclick: () => { notebookShow = 'learned'; render(); } }, `Learned · ${learned.length}`),
+      h('span', { class: 'grow' }),
+      reviewable().length && app.practice?.available() ? h('button', { class: 'btn small primary', onclick: () => app.practice.open('mistakes') }, `Review my mistakes`) : null),
+    ...(list.length ? list.map(card) : [h('p', { class: 'lede dim' }, notebookShow === 'open' ? 'Nothing left to learn — well done.' : 'Mistakes you’ve put right twice land here.')]),
   ];
 }

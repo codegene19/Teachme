@@ -18,6 +18,7 @@ import { englishFor } from './english.js';
 import { checkOrder, orderRule } from './order.js';
 import { storySentence, canGenerate } from './generate.js';
 import { recordStory } from './daily.js';
+import { addMistake } from './notebook.js';
 import { app, h, fill, icon, openModal, closeModal, toast } from './ui.js';
 import { speak, unlockAudio, arpeggio, errorSound } from './sfx.js';
 import { speechOpts } from './panels.js';
@@ -276,6 +277,13 @@ function render(keepText = '') {
     const text = input.value.trim();
     if (!text) { input.focus(); return; }
     lastCheck = { text, ...checkSentence(text) };
+    // corrections go to the notebook too
+    if (!lastCheck.unknown.length && (lastCheck.notes.length || lastCheck.order)) {
+      addMistake({
+        from: 'Story Studio', yours: text, right: sentenceText(lastCheck.order?.german ? lastCheck.tokens : lastCheck.order?.order ? lastCheck.order.order.map((k) => lastCheck.tokens[k]) : lastCheck.tokens, W(), lastCheck.end),
+        rules: [...lastCheck.notes.map((n) => n.text), ...(lastCheck.order?.reasons || [])], tokens: lastCheck.tokens, end: lastCheck.end,
+      });
+    }
     showResult(result, input);
   };
 

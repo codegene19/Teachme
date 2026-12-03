@@ -9,6 +9,8 @@
 import { state, derived, bumpSeen, bumpStat, commit, pack } from './store.js';
 import { sentenceSegments, sentenceText, surface, optionsFor, pickRandom } from './language.js';
 import { randomSentence, canGenerate } from './generate.js';
+import { makeQuestion } from './qa.js';
+import { addMistake, reviewable, reviewMistake } from './notebook.js';
 import { englishFor, cleanGloss, englishNoun } from './english.js';
 import { grade, dueIds, dueLabel } from './memory.js';
 import { orderRule, keptInOrder, checkOrder } from './order.js';
@@ -114,6 +116,29 @@ function makeChallenge(focus = null) {
   return null;
 }
 
+/** Q&A: a question to answer with a full sentence ("Dove hai mangiato?" → "Io ho mangiato…"). */
+function makeQA() {
+  const q = makeQuestion();
+  if (!q) return null;
+  const s = { tokens: q.answer.tokens, end: '.' };
+  const target = tilesFor(s);
+  const words = W();
+  // the tempting slip: answering with the question's own "you" form
+  const extra = [];
+  const vi = s.tokens.findIndex((t) => words[t.wordId]?.forms && !t.inf);
+  const vt = target.find((c) => c.index === vi && !c.part);
+  if (vt) {
+    const youForm = surface(words[vt.wordId], s.tokens[vi], q.askWho.person, vt.tense);
+    const lead = state.pack === 'de' && words[vt.wordId].split ? youForm.split(' ')[0] : youForm;
+    if (lead && !target.some((c) => c.text === lead)) extra.push({ text: lead, wordId: vt.wordId, person: q.askWho.person, tense: vt.tense });
+  }
+  if (!target.some((c) => c.text.toLowerCase() === q.askWho.text.toLowerCase())) extra.push({ text: q.askWho.text, wordId: q.askWho.id, person: q.askWho.person });
+  const used = new Set([...target, ...extra].map((c) => c.text.toLowerCase()));
+  const more = distractors(s, target).filter((c) => !used.has(c.text.toLowerCase())).slice(0, 2);
+  const bank = shuffle([...target, ...extra, ...more]).map((c, key) => ({ ...c, key }));
+  return { kind: 'translate', qa: q, s, target, bank, focus: null, english: englishFor(s.tokens, words, '.') };
+}
+
 /** For a due word no pattern reaches yet: a quick "which one means…" card. */
 function makeWordCard(focus) {
   const w = W()[focus];
@@ -135,17 +160,49 @@ export function open(mode, opts = {}) {
   const due = dueIds();
   mode = mode || (due.length ? 'review' : 'translate');
   session = {
-    mode, queue: mode === 'review' ? due.slice(0, 10) : [], k: 0, right: 0, total: 0,
+    mode, queue: mode === 'review' ? due.slice(0, 10) : mode === 'mistakes' ? reviewable().slice(0, 10).map((e) => e.id) : [], k: 0, right: 0, total: 0, learned: 0,
     brightened: new Set(), dimmed: new Set(), slip: mode === 'focus' ? opts.slip : null,
   };
   next();
 }
 
+/** A mistake from the notebook, asked again as a translation. */
+function fromMistake(id) {
+  const e = reviewable().find((x) => x.id === id);
+  if (!e) return null;
+  const s = { tokens: e.tokens.map((t) => ({ ...t })), end: e.end || '.' };
+  if (s.tokens.some((t) => !W()[t.wordId])) return null;
+  const target = tilesFor(s);
+  const bank = shuffle([...target, ...distractors(s, target)]).map((c, key) => ({ ...c, key }));
+  return { kind: 'translate', s, target, bank, focus: null, english: englishFor(s.tokens, W(), s.end), mistake: e };
+}
+
+const FROM = { translate: 'Practice · Translate', listen: 'Practice · Listen', review: 'Practice · Review', focus: 'Practice · Weak spot', qa: 'Practice · Q&A' };
+/** Keep a slip in the notebook (not while reviewing the notebook itself). */
+function keep(it, ans, rules) {
+  if (session.mode === 'mistakes') return;
+  addMistake({
+    from: FROM[session.mode] || 'Practice', yours: ans.map((c) => c.text).join(' '),
+    right: sentenceText(it.s.tokens, W(), it.s.end), rules, english: it.qa ? it.qa.questionEnglish : it.english,
+    question: it.qa?.questionText, tokens: it.s.tokens, end: it.s.end,
+  });
+}
+
 function next() {
+  if (session.mode === 'mistakes') {
+    if (session.k >= session.queue.length) { mistakesSummary(); return; }
+    session.item = fromMistake(session.queue[session.k]);
+    if (!session.item) { session.k += 1; next(); return; }
+    session.answer = []; session.checked = false; session.marks = null; session.retry = false;
+    render();
+    return;
+  }
   if (session.mode === 'review') {
     if (session.k >= session.queue.length) { summary(); return; }
     const focus = session.queue[session.k];
     session.item = makeChallenge(focus) || makeWordCard(focus);
+  } else if (session.mode === 'qa') {
+    session.item = makeQA();
   } else {
     session.item = makeChallenge(session.slip);
   }
@@ -161,17 +218,19 @@ function tabs() {
   return h('div', { class: 'practice-tabs', role: 'tablist' },
     h('button', { class: `tense-tab${session.mode === 'review' ? ' active' : ''}`, role: 'tab', onclick: () => open('review') }, `Review · ${due} due`),
     h('button', { class: `tense-tab${session.mode === 'translate' || session.mode === 'focus' ? ' active' : ''}`, role: 'tab', onclick: () => open('translate') }, 'Translate'),
-    h('button', { class: `tense-tab${session.mode === 'listen' ? ' active' : ''}`, role: 'tab', onclick: () => open('listen') }, 'Listen'));
+    h('button', { class: `tense-tab${session.mode === 'listen' ? ' active' : ''}`, role: 'tab', onclick: () => open('listen') }, 'Listen'),
+    ['it', 'es', 'fr', 'de'].includes(state.pack) ? h('button', { class: `tense-tab${session.mode === 'qa' ? ' active' : ''}`, role: 'tab', onclick: () => open('qa') }, 'Q&A') : null,
+    reviewable().length ? h('button', { class: `tense-tab${session.mode === 'mistakes' ? ' active' : ''}`, role: 'tab', onclick: () => open('mistakes') }, `Mistakes · ${reviewable().length}`) : null);
 }
 
 function progress() {
-  if (session.mode === 'review') {
+  if (session.mode === 'review' || session.mode === 'mistakes') {
     const n = session.queue.length;
     return h('div', { class: 'practice-progress' }, h('span', {}, `${Math.min(session.k + 1, n)} / ${n}`), h('span', { class: 'bar' }, h('i', { style: { width: `${(session.k / n) * 100}%` } })));
   }
   const score = session.total ? `${session.right} of ${session.total} right` : '';
   if (session.slip) return h('div', { class: 'practice-progress' }, h('span', {}, `Weak spot: ${slipText(session.slip)}${score ? ` · ${score}` : ''}`));
-  return h('div', { class: 'practice-progress' }, h('span', {}, score || (session.mode === 'listen' ? 'Listen, then build what you hear' : 'Build the sentence')));
+  return h('div', { class: 'practice-progress' }, h('span', {}, score || (session.mode === 'listen' ? 'Listen, then build what you hear' : session.mode === 'qa' ? 'Read or hear the question, then answer it' : 'Build the sentence')));
 }
 
 function render() {
@@ -228,15 +287,25 @@ function render() {
   const nextBtn = h('button', { class: 'btn primary', hidden: true, onclick: () => { session.k += 1; next(); } }, 'Next', icon('arrow', 16));
   const text = sentenceText(it.s.tokens, W(), it.s.end);
   const play = (rate) => speak(text, { ...speechOpts(), ...(rate ? { rate } : {}) });
-  const prompt = listen
+  const qa = it.qa;
+  const askQ = () => speak(qa.questionText, speechOpts());
+  const prompt = qa
+    ? h('div', { class: 'prompt qa' },
+      h('span', { class: 'field-label' }, `Answer with a full sentence, starting with “${qa.answerWho.text}”`),
+      h('div', { class: 'qa-row' },
+        h('button', { class: 'play-btn small', 'aria-label': 'Hear the question', onclick: askQ }, icon('speak', 20)),
+        h('p', { class: 'prompt-en qa-question' }, qa.questionText)),
+      h('details', { class: 'qa-en' }, h('summary', {}, 'In English'), h('p', {}, qa.questionEnglish)))
+    : listen
     ? h('div', { class: 'prompt listen' },
       h('span', { class: 'field-label' }, `Listen, then build what you hear in ${pack()?.name || 'the language'}`),
       h('div', { class: 'listen-row' },
         h('button', { class: 'play-btn', 'aria-label': 'Play the sentence', onclick: () => play() }, icon('speak', 26)),
         h('button', { class: 'btn small ghost', onclick: () => play(0.6) }, 'Slower')))
-    : h('div', { class: 'prompt' }, h('span', { class: 'field-label' }, `Say it in ${pack()?.name || 'the language'}`), english);
+    : h('div', { class: 'prompt' }, h('span', { class: 'field-label' }, `Say it in ${pack()?.name || 'the language'}`), english,
+      it.mistake ? h('p', { class: 'prompt-hint' }, `Last time you wrote “${it.mistake.yours}”${it.mistake.rights ? ' · 1 of 2 right so far' : ''}`) : null);
   openModal({
-    kicker: { review: 'Practice · Review', listen: 'Practice · Listen', focus: 'Practice · Weak spot' }[session.mode] || 'Practice · Translate',
+    kicker: { review: 'Practice · Review', listen: 'Practice · Listen', focus: 'Practice · Weak spot', qa: 'Practice · Questions & answers', mistakes: 'Practice · Your mistakes' }[session.mode] || 'Practice · Translate',
     title: '',
     size: 'wide practice',
     body: h('div', { class: 'stack' },
@@ -250,6 +319,7 @@ function render() {
     ],
   });
   if (listen) setTimeout(() => play(), 250);
+  if (qa) setTimeout(askQ, 250);
 }
 
 function check(status, checkBtn, nextBtn, drawTiles) {
@@ -281,6 +351,8 @@ function check(status, checkBtn, nextBtn, drawTiles) {
     if (!retry) {
       session.total += 1;
       recordAnswer(false, session.mode);
+      keep(it, ans, fix.reasons);
+      if (session.mode === 'mistakes') reviewMistake(it.mistake.id, false);
       for (const cat of fix.cats) recordSlip({ kind: 'order', cat });
       bumpStat('made');
       commit();
@@ -396,6 +468,11 @@ function check(status, checkBtn, nextBtn, drawTiles) {
   bumpSeen(ids);
   commit();
   if (alt) reasons.push(`Also right: ${phrase(it.target)}.`);
+  if (!ok) keep(it, ans, reasons);
+  if (session.mode === 'mistakes' && it.mistake) {
+    const e = reviewMistake(it.mistake.id, ok);
+    if (e?.learned) { session.learned += 1; reasons.push('✦ Right twice — moved to “learned” in your notebook.'); }
+  }
   showAnswer(status, it, ok, ok ? '✦ Correct' : 'Not quite', reasons);
   if (ok) arpeggio(it.s.tokens.map((t) => W()[t.wordId]?.cat), 0.05); else errorSound();
   checkBtn.hidden = true;
@@ -491,6 +568,7 @@ function renderWordCard(it) {
       const ok = id === it.focus;
       grade(it.focus, ok);
       recordAnswer(ok, 'review');
+      if (!ok) addMistake({ from: 'Practice · Review', yours: W()[id].text, right: w.text, rules: [`“${w.text}” means “${cleanGloss(w.gloss || w.text)}”; “${W()[id].text}” means “${cleanGloss(W()[id].gloss || W()[id].text)}”.`] });
       if (!ok) recordSlip({ kind: 'word', id: it.focus });
       (ok ? session.brightened : session.dimmed).add(it.focus);
       session.total += 1;
@@ -510,6 +588,20 @@ function renderWordCard(it) {
       h('div', { class: 'prompt' }, h('span', { class: 'field-label' }, `Which word means`), h('p', { class: 'prompt-en' }, `“${cleanGloss(w.gloss || w.note || w.text)}”?`)),
       h('div', { class: 'eclipse-opts' }, buttons), status),
     footer: [h('button', { class: 'btn ghost', onclick: () => { session.k += 1; next(); } }, 'Skip'), h('span', { class: 'grow' }), nextBtn],
+  });
+}
+
+function mistakesSummary() {
+  const left = reviewable().length;
+  openModal({
+    kicker: 'Practice · Mistakes', title: session.total ? `${session.right} of ${session.total} right` : 'Nothing to review',
+    size: 'wide practice',
+    body: h('div', { class: 'stack' }, tabs(),
+      h('p', { class: 'lede' }, session.total
+        ? `${session.learned ? `${session.learned} mistake${session.learned === 1 ? '' : 's'} learned and filed away. ` : ''}${left ? `${left} still to learn — each one needs two right answers in a row.` : 'Your notebook is clear.'}`
+        : 'No mistakes waiting. They appear here as you practise.')),
+    footer: [h('button', { class: 'btn ghost', onclick: () => { closeModal(); app.log.show('notebook'); } }, 'Open the notebook'), h('span', { class: 'grow' }),
+      left ? h('button', { class: 'btn primary', onclick: () => open('mistakes') }, 'Review more', icon('arrow', 16)) : h('button', { class: 'btn primary', onclick: closeModal }, 'Done')],
   });
 }
 

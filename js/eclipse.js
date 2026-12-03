@@ -7,6 +7,7 @@ import { app, h, fill, icon, openModal, closeModal, toast } from './ui.js';
 import { arpeggio, chime, errorSound, speak, unlockAudio } from './sfx.js';
 import { speechOpts } from './panels.js';
 import { grade } from './memory.js';
+import { addMistake } from './notebook.js';
 import { recordAnswer, recordSlip } from './progress.js';
 import { glossed } from './forge.js';
 
@@ -76,7 +77,12 @@ function round() {
     hole.classList.add('lit');
     grade(answer, right);
     recordAnswer(right, 'eclipse');
-    if (!right) recordSlip({ kind: 'word', id: answer });
+    if (!right) {
+      recordSlip({ kind: 'word', id: answer });
+      const yours = segs.map((s) => s.sep + (s.index === hiddenIdx ? formOf(id) : s.text)).join('') + c.end;
+      const aw = state.words[answer], pw = state.words[id];
+      addMistake({ from: 'Eclipse', yours, right: text, rules: [`The hidden word was “${formOf(answer)}”${aw.gloss ? ` (${aw.gloss.split(' / ')[0]})` : ''}, not “${formOf(id)}”${pw.gloss ? ` (${pw.gloss.split(' / ')[0]})` : ''}.`], tokens, end: c.end });
+    }
     bumpStat('eclipses');
     bumpStat('made');
     if (right) {

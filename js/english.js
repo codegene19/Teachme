@@ -77,6 +77,44 @@ function verbPhrase(g, person, tense, neg, you) {
   }
 }
 
+// ------------------------------------------------------------- questions
+const Q_AUX = /^(will|can|cannot|could|should|would|must|did|do|does|am|is|are|was|were|has|have|had)$/;
+
+/**
+ * Turn the first clause into an English question: the helper verb goes before
+ * the subject ("Will you eat?", "Are you happy?", "Can she come?"), otherwise
+ * do / does / did comes in ("Do you have a book?", "Did he eat?"). A question
+ * word stays first ("Where did you eat?"); a time word that led the sentence
+ * moves to the end ("Did you eat yesterday?").
+ */
+function askQuestion(out, q) {
+  if (q.subjAt < 0 || q.verbAt < 0 || q.subjAt > q.verbAt) return;
+  const ws = out[q.verbAt].split(' ');
+  let aux, rest;
+  // have / has / had are helpers only before a participle ("have eaten"), not in "had to"; a lone "did" is the verb do
+  const a = ws.findIndex((x, k) => Q_AUX.test(x) && (!/^(has|have|had|did|do|does)$/.test(x) || (k < ws.length - 1 && ws[k + 1] !== 'to' && !(/^(did|do|does)$/.test(x) && k === ws.length - 1))));
+  if (a >= 0) {
+    aux = ws[a] === 'cannot' ? 'can' : ws[a];
+    rest = [...ws.slice(0, a), ...(ws[a] === 'cannot' ? ['not'] : []), ...ws.slice(a + 1)];
+  } else {
+    const head = String(q.g || '').split(' ')[0];
+    const forms = new Set([head, third(head), past(head), 'used', 'had', 'has']);
+    const k = ws.findIndex((x) => forms.has(x));
+    rest = ws.slice();
+    if (k >= 0) rest[k] = ws[k] === 'used' ? 'use' : /^(had|has)$/.test(ws[k]) ? 'have' : head;
+    if (rest.join(' ').includes('went to')) rest = rest.join(' ').replace('went to', 'go to').split(' ');
+    aux = q.tense === 'past' || q.tense === 'imp' ? 'did' : q.person === 2 && !q.you ? 'does' : 'do';
+  }
+  out[q.verbAt] = rest.join(' ');
+  // words that came before the subject (not a question word) move to the end of the clause
+  const lead = out.slice(q.qAt >= 0 ? q.qAt + 1 : 0, q.subjAt);
+  const linkAt = out.findIndex((x, k) => k > q.verbAt && String(x).includes('\u0000'));
+  const clauseEnd = linkAt < 0 ? out.length : linkAt;
+  const head = q.qAt >= 0 ? out.slice(0, q.qAt + 1) : [];
+  const body = [aux, ...out.slice(q.subjAt, clauseEnd), ...lead];
+  out.splice(0, clauseEnd, ...head, ...body.filter((x) => x !== ''));
+}
+
 /** English for one sentence of tokens. */
 export function englishFor(typedTokens, words, end = '.') {
   const tokens = canonicalTokens(typedTokens, words);
@@ -88,6 +126,8 @@ export function englishFor(typedTokens, words, end = '.') {
   let verbAt = -1;           // index in `out` of this clause's verb phrase
   let verbIsBe = false;
   let queued = [];           // adverbs waiting for the verb
+  // for questions: where the first clause's subject and verb sit in `out`
+  const q = { subjAt: -1, verbAt: -1, qAt: -1, g: null, tense: 'pres', person: 0, you: false, done: false };
   const subjectYou = (i) => {
     for (let j = i - 1; j >= 0; j--) {
       const w = words[tokens[j]?.wordId];
@@ -118,7 +158,9 @@ export function englishFor(typedTokens, words, end = '.') {
     }
     if (g === 'pay' && k && k !== 'bill') g = 'pay for';
     if (g === 'order' && ['bill', 'advice', 'info', 'service', 'cab'].includes(k)) g = 'ask for';
+    if (w.cat === 'qword') { q.qAt = out.length; out.push(g); return; }
     if (w.cat === 'link') {
+      q.done = true;
       // German puts a comma before weil / dass…; English doesn't
       out.push(`${(w.comma || w.joinComma) && !w.sub ? ',' : ''}\u0000${g}`);
       neg = false; negClause = false; lastModal = null; verbAt = -1; verbIsBe = false; queued = [];
@@ -146,6 +188,7 @@ export function englishFor(typedTokens, words, end = '.') {
       const withAdverbs = queued.length ? withAdverb(vp, queued.join(' ')) : vp;
       queued = [];
       verbAt = out.length;
+      if (!q.done && q.verbAt < 0) Object.assign(q, { verbAt: out.length, g, tense: tenses[i], person, you: subjectYou(i) });
       out.push(withAdverbs);
       lastModal = { g, pastish: tenses[i] === 'past' || tenses[i] === 'imp' };
       return;
@@ -165,8 +208,10 @@ export function englishFor(typedTokens, words, end = '.') {
         return;
       }
     }
+    if (w.cat === 'who' && !q.done && q.subjAt < 0) q.subjAt = out.length;
     out.push(g);
   });
+  if (end === '?') askQuestion(out, q);
   let text = out.join(' ').replace(/ ,\u0000/g, ', ').replace(/\u0000/g, '');
   text = text.charAt(0).toUpperCase() + text.slice(1);
   return `${text}${end || '.'}`;

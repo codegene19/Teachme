@@ -409,7 +409,8 @@ function germanOrder(segs, tokens, words, end) {
       S.push(c.segs[firstWho]);
       if (words[c.segs[firstWho + 1]?.wordId]?.cat === 'link' && words[c.segs[firstWho + 2]?.wordId]?.cat === 'who') S.push(c.segs[firstWho + 1], c.segs[firstWho + 2]);
     }
-    const front = type !== 'sub' && c.segs[0] && words[c.segs[0].wordId].cat === 'time' ? c.segs[0] : null;
+    // a time word or a question word can open the clause; the verb comes right after it
+    const front = type !== 'sub' && c.segs[0] && ['time', 'qword'].includes(words[c.segs[0].wordId].cat) ? c.segs[0] : null;
     c.segs.forEach((s) => {
       if (S.includes(s) || s === front) return;
       const w = words[s.wordId];
@@ -463,9 +464,12 @@ const s_pl = (s) => !!s.noun?.pl;
 
 export const joinSegments = (segs) => segs.map((s) => s.sep + s.text).join('');
 
+// French typography: a thin space before ? and !
+export const endMark = (end) => (G.lang === 'fr' && /[?!]/.test(end || '') ? `\u202f${end}` : end || '.');
+
 export function sentenceText(tokens, words, end = '.') {
   const segs = sentenceSegments(tokens, words, { end });
-  return segs.length ? joinSegments(segs) + (end || '.') : '';
+  return segs.length ? joinSegments(segs) + endMark(end) : '';
 }
 
 /**
