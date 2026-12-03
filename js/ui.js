@@ -42,6 +42,7 @@ export function fill(el, ...kids) {
 }
 
 const ICONS = {
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   forge: '<path d="M5 18l4-8 6 3 4-8"/><circle cx="5" cy="18" r="1.7"/><circle cx="9" cy="10" r="1.7"/><circle cx="15" cy="13" r="1.7"/><circle cx="19" cy="5" r="1.7"/>',
   galaxy: '<path d="M12 12c0-1.5 1.8-2.2 3-1.2 1.8 1.5.6 4.6-2 5-3.6.6-6-2.6-5.2-6C8.8 5.4 13.4 3.6 17 5.6c4.4 2.4 4.6 8.8.6 12-4.6 3.6-11.8 1.8-14-3.8"/>',
@@ -91,6 +92,7 @@ const KICKERS = {
   signal: '◌ Incoming transmission',
   mission: '✦ Mission complete',
   orbit: '◎ Daily orbit',
+  landmark: '☄ A new landmark',
   lang: '◎ Language',
   sector: '◎ New sector discovered',
   sighting: '✧ Constellation sighted',
@@ -113,7 +115,7 @@ export function trimToasts(incoming = 0) {
   }
 }
 
-const PRIORITY = { lang: 6, orbit: 5, level: 4, sighting: 3, sector: 2, signal: 2, mission: 1, warn: 2, info: 0 };
+const PRIORITY = { lang: 6, landmark: 5, orbit: 5, level: 4, sighting: 3, sector: 2, signal: 2, mission: 1, warn: 2, info: 0 };
 
 export function toast({ kind = 'signal', title, body, action, timeout = 6000, color } = {}) {
   const box = $('#toasts');

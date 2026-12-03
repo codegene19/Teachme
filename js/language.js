@@ -111,6 +111,18 @@ export function mergeTyped(tokens, words) {
       }
     }
     if (negId) out = out.flatMap((t) => (t.neg ? [{ wordId: negId, text: 'nicht', fromKein: true }, { ...t, neg: undefined }] : [t]));
+    // "essen" is both the infinitive and the wir / sie form: in a clause with no other
+    // conjugated verb ("Morgen essen wir…") it is the verb itself
+    let from = 0;
+    for (let k = 0; k <= out.length; k++) {
+      if (k < out.length && !isLink(out[k])) continue;
+      const clause = out.slice(from, k);
+      if (!clause.some((t) => words[t.wordId]?.forms && !t.inf)) {
+        const v = clause.find((t) => t.inf && words[t.wordId]?.forms);
+        if (v) { delete v.inf; if (v.person == null) v.person = 3; }
+      }
+      from = k + 1;
+    }
   }
   if (lang === 'fr') {
     // "pas" typed after the verb (spoken French often drops the "ne"): the negation belongs before it

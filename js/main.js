@@ -21,6 +21,7 @@ import { initDaily } from './daily.js';
 import { initStudio } from './studio.js';
 import { dueIds } from './memory.js';
 import { checkMissions, pendingMissions, doneCount, MISSIONS } from './missions.js';
+import { checkLandmarks, defOf, KIND_NAME } from './landmarks.js';
 import { runGenesis } from './genesis.js';
 import { canGenerate } from './generate.js';
 import { detectDisk, loadFromDisk, queueDiskSave, flushDiskNow, onDiskSave, diskInfo } from './disk.js';
@@ -43,6 +44,7 @@ const space = createSpace($('#space'), {
   onUnlit: (id) => igniteFromMap(id),
   onStarDouble: (id) => addFromMap(id),
   onBackground: () => app.panels.closeStarCard(),
+  onLandmark: (id) => showLandmark(id),
 });
 app.space = space;
 app.igniteFromMap = igniteFromMap;
@@ -219,6 +221,43 @@ function onChange() {
     updateMissionCard();
   }
   checkSightings();
+  checkSky();
+}
+
+// ------------------------------------------------------------ landmarks
+let skyReady = false;
+function checkSky() {
+  if (!state.pack || !document.body.classList.contains('live')) return;
+  const got = checkLandmarks();
+  // an older universe's first look, or a big jump, files them together instead of a fanfare for each
+  const quiet = got.length > 2 || (!skyReady && got.length > 1);
+  skyReady = true;
+  if (!got.length) return;
+  persist();
+  got.forEach((m) => space.markLandmark(m.id));
+  if (quiet) {
+    later(() => toast({ kind: 'landmark', title: `${got.length} landmarks in your sky`, timeout: 9000,
+      body: `Your progress so far left ${got.map((m) => m.name).slice(0, 3).join(', ')}${got.length > 3 ? '…' : ''} on your map.`,
+      action: { label: 'See them', fn: () => app.log.show('missions') } }), 1800);
+    return;
+  }
+  got.forEach((m, k) => later(() => {
+    unlockAudio();
+    toast({ kind: 'landmark', title: m.name, timeout: 10000, color: m.colors[0],
+      body: `${m.what} — a ${KIND_NAME[m.kind]} now ${{ comet: 'crosses', nebula: 'glows in', planet: 'turns in' }[m.kind]} your sky.`,
+      action: { label: 'Show me', fn: () => { space.markLandmark(m.id); space.focusLandmark(m.id); } } });
+  }, 1600 + k * 1200));
+}
+
+function showLandmark(id) {
+  const def = defOf(id);
+  const p = state.landmarks?.[id];
+  if (!def || !p) return;
+  const when = new Date(p.at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+  toast({ kind: 'landmark', title: def.name, color: def.colors[0], timeout: 7000,
+    body: `A ${KIND_NAME[def.kind]}, earned on ${when}: ${def.what.charAt(0).toLowerCase()}${def.what.slice(1)}.`,
+    action: { label: 'All landmarks', fn: () => app.log.show('missions') } });
+  space.focusLandmark(id, 1100);
 }
 
 function nextMissionLine() {
@@ -535,6 +574,7 @@ app.onUniverseReplaced = () => {
   // notices from the universe you just left don't belong in this one
   $('#toasts')?.replaceChildren();
   universeGen++;
+  skyReady = false;
   app.justSwitched = true;
   setTimeout(() => { app.justSwitched = false; }, 4000);
   app.forge.close();

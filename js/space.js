@@ -6,6 +6,7 @@ import { state, derived, anchorOf, hashStr } from './store.js';
 import { GALAXIES } from './seed.js';
 import { hexA } from './ui.js';
 import { brightness } from './memory.js';
+import { defOf } from './landmarks.js';
 
 const TAU = Math.PI * 2;
 const Z_MIN = 0.015, Z_MAX = 2.6;
@@ -40,6 +41,8 @@ export function createSpace(canvas, handlers = {}) {
   const litAnim = new Map();
   const arriveAnim = new Map(); // id -> time its meteor lands
   const nebulaAnim = new Map();
+  const landmarkAnim = new Map(); // id -> time it was born
+  let hoverMark = null;
   const bgOff = { x: 0, y: 0 };
   let prevCam = { x: 0, y: 0 };
   const warp = { x: 0, y: 0 };
@@ -204,6 +207,166 @@ export function createSpace(canvas, handlers = {}) {
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // ------------------------------------------------------- landmarks
+  // Comets circle slowly with their tails pointing away from the light,
+  // nebulae drift in two colours, ringed planets turn under their rings.
+  function landmarkList() {
+    const out = [];
+    for (const [id, p] of Object.entries(state.landmarks || {})) {
+      const def = defOf(id);
+      if (def && p.x != null) out.push({ id, def, x: p.x, y: p.y });
+    }
+    return out;
+  }
+
+  function cometHead(m) {
+    const ph = phase(m.id);
+    const a = time * 0.035 + ph;
+    return { x: m.x + Math.cos(a) * 240, y: m.y + Math.sin(a) * 110, a };
+  }
+
+  function drawLandmarks(now) {
+    const marks = landmarkList();
+    if (!marks.length) return;
+    for (const m of marks) {
+      const [c1, c2] = m.def.colors;
+      const born = landmarkAnim.get(m.id);
+      const k = born ? Math.min(1, Math.max(0, (now - born) / 2600)) : 1;
+      if (born && k >= 1) landmarkAnim.delete(m.id);
+      const grow = easeOut(k);
+      const [sx, sy] = w2s(m.x, m.y);
+      const far = 700 * cam.z;
+      if (sx + far < 0 || sx - far > W || sy + far < 0 || sy - far > H) continue;
+      const zmin = Math.max(cam.z, 0.12);
+      if (m.def.kind === 'nebula') {
+        ctx.globalCompositeOperation = 'lighter';
+        const R = 430 * zmin * (0.4 + 0.6 * grow);
+        const hh = hashStr(m.id);
+        for (let b = 0; b < 6; b++) {
+          const ang = (hh % 100) / 100 * TAU + b * 1.05 + Math.sin(time * 0.05 + b) * 0.15;
+          const d = R * (0.12 + ((hh >> b) % 5) * 0.08);
+          const r = R * (0.42 + ((hh >> (b + 3)) % 4) * 0.1);
+          ctx.save();
+          ctx.translate(sx + Math.cos(ang) * d, sy + Math.sin(ang) * d);
+          ctx.rotate(ang);
+          ctx.scale(1.6, 0.7);
+          ctx.globalAlpha = (0.24 + 0.05 * Math.sin(time * 0.3 + b)) * grow;
+          ctx.drawImage(nebula(b % 2 ? c2 : c1), -r, -r, r * 2, r * 2);
+          ctx.restore();
+        }
+        // a few young stars inside it
+        const white = sprite('#ffffff');
+        for (let b = 0; b < 5; b++) {
+          const ang = ((hh >> (b * 2)) % 360) / 360 * TAU;
+          const d = R * 0.15 * (1 + ((hh >> b) % 4));
+          const s = (6 + 3 * Math.sin(time * 1.3 + b)) * Math.max(0.6, zmin);
+          ctx.globalAlpha = 0.8 * grow;
+          ctx.drawImage(white, sx + Math.cos(ang) * d - s, sy + Math.sin(ang) * d - s, s * 2, s * 2);
+        }
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+      } else if (m.def.kind === 'comet') {
+        const head = cometHead(m);
+        const [hx, hy] = w2s(head.x, head.y);
+        // the tail points away from the comet's centre of orbit
+        const dx = hx - sx, dy = hy - sy;
+        const L = Math.hypot(dx, dy) || 1;
+        const len = 300 * zmin * grow;
+        const tx = hx + (dx / L) * len, ty = hy + (dy / L) * len;
+        const nx = -dy / L, ny = dx / L;
+        const wd = 18 * zmin;
+        ctx.globalCompositeOperation = 'lighter';
+        const grad = ctx.createLinearGradient(hx, hy, tx, ty);
+        grad.addColorStop(0, hexA(c1, 0.55 * grow));
+        grad.addColorStop(0.4, hexA(c2, 0.18 * grow));
+        grad.addColorStop(1, hexA(c2, 0));
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(hx + nx * wd * 0.35, hy + ny * wd * 0.35);
+        ctx.quadraticCurveTo(tx + nx * wd * 2, ty + ny * wd * 2, tx + nx * wd * 2.2, ty + ny * wd * 2.2);
+        ctx.lineTo(tx - nx * wd * 1.2, ty - ny * wd * 1.2);
+        ctx.quadraticCurveTo(hx - nx * wd, hy - ny * wd, hx - nx * wd * 0.35, hy - ny * wd * 0.35);
+        ctx.closePath();
+        ctx.fill();
+        // a thin, straight ion tail
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = Math.max(1, 2 * zmin);
+        ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + (dx / L) * len * 1.3, hy + (dy / L) * len * 1.3); ctx.stroke();
+        const g = Math.max(14, 46 * zmin) * (0.5 + 0.5 * grow);
+        ctx.globalAlpha = 0.9;
+        ctx.drawImage(sprite(c1), hx - g, hy - g, g * 2, g * 2);
+        ctx.drawImage(sprite('#ffffff'), hx - g * 0.4, hy - g * 0.4, g * 0.8, g * 0.8);
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+      } else {
+        // a ringed planet: glow, back of the ring, the planet, front of the ring
+        const r = Math.max(5, 34 * zmin) * (0.3 + 0.7 * easeOutBack(Math.min(1, k * 1.2)));
+        const tilt = -0.32 + ((hashStr(m.id) % 20) - 10) / 60;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.5 * grow;
+        ctx.drawImage(sprite(c1), sx - r * 5, sy - r * 5, r * 10, r * 10);
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+        const ring = (front) => {
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(tilt);
+          for (const [rr, lw, al] of [[2.1, 0.22, 0.55], [1.75, 0.12, 0.35], [2.45, 0.08, 0.3]]) {
+            ctx.strokeStyle = hexA(rr > 2 ? c2 : c1, al * grow);
+            ctx.lineWidth = Math.max(1, r * lw);
+            ctx.beginPath();
+            ctx.ellipse(0, 0, r * rr, r * rr * 0.28, 0, front ? 0 : Math.PI, front ? Math.PI : TAU);
+            ctx.stroke();
+          }
+          ctx.restore();
+        };
+        ring(false);
+        const body = ctx.createRadialGradient(sx - r * 0.4, sy - r * 0.45, r * 0.1, sx, sy, r);
+        body.addColorStop(0, hexA('#ffffff', 0.95));
+        body.addColorStop(0.25, c1);
+        body.addColorStop(0.8, c2);
+        body.addColorStop(1, hexA('#0a0c1c', 0.95));
+        ctx.globalAlpha = grow;
+        ctx.fillStyle = body;
+        ctx.beginPath(); ctx.arc(sx, sy, r, 0, TAU); ctx.fill();
+        // soft bands across the planet
+        ctx.save();
+        ctx.beginPath(); ctx.arc(sx, sy, r, 0, TAU); ctx.clip();
+        ctx.translate(sx, sy); ctx.rotate(tilt);
+        for (let b = -2; b <= 2; b++) {
+          ctx.fillStyle = hexA(b % 2 ? '#ffffff' : '#000000', 0.07);
+          ctx.fillRect(-r, b * r * 0.32 - r * 0.07 + Math.sin(time * 0.2 + b) * r * 0.03, r * 2, r * 0.14);
+        }
+        ctx.restore();
+        ctx.globalAlpha = 1;
+        ring(true);
+      }
+      // the name, when you are close enough or pointing at it
+      const isHover = hoverMark === m.id;
+      if (cam.z > 0.22 || isHover) {
+        const [lx, ly] = m.def.kind === 'comet' ? w2s(cometHead(m).x, cometHead(m).y) : [sx, sy];
+        const below = m.def.kind === 'planet' ? Math.max(5, 34 * zmin) + 16 : m.def.kind === 'comet' ? 26 : 0;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.font = `italic 400 ${Math.max(11, Math.min(16, 10 + 5 * cam.z))}px Fraunces, Georgia, serif`;
+        ctx.fillStyle = hexA(c1, (isHover ? 0.95 : 0.6) * grow);
+        ctx.fillText(m.def.name, lx, ly + below);
+      }
+    }
+  }
+
+  function hitLandmark(sx, sy) {
+    let best = null, bestD = Infinity;
+    for (const m of landmarkList()) {
+      const p = m.def.kind === 'comet' ? cometHead(m) : m;
+      const [x, y] = w2s(p.x, p.y);
+      const lim = m.def.kind === 'nebula' ? Math.max(30, 220 * cam.z) : Math.max(22, (m.def.kind === 'planet' ? 80 : 40) * cam.z);
+      const d = Math.hypot(x - sx, y - sy);
+      if (d < lim && d < bestD) { best = m.id; bestD = d; }
+    }
+    return best;
   }
 
   function drawSectorLabels() {
@@ -521,6 +684,7 @@ export function createSpace(canvas, handlers = {}) {
     drawBackground();
     if (mode !== 'genesis') {
       drawNebulae(now);
+      drawLandmarks(now);
       drawSectorLabels();
       drawThreads();
       drawConstellations();
@@ -607,9 +771,11 @@ export function createSpace(canvas, handlers = {}) {
     }
     if (e.pointerType === 'mouse') {
       const hit = hitTest(e.clientX, e.clientY);
-      if (hit !== hover) {
+      const mark = hit ? null : hitLandmark(e.clientX, e.clientY);
+      if (hit !== hover || mark !== hoverMark) {
         hover = hit;
-        canvas.style.cursor = hit ? 'pointer' : '';
+        hoverMark = mark;
+        canvas.style.cursor = hit || mark ? 'pointer' : '';
       }
     }
   });
@@ -642,6 +808,8 @@ export function createSpace(canvas, handlers = {}) {
         // moment so a second tap can still reach the star.
         else if (e.pointerType === 'mouse') handlers.onStar?.(hit);
         else pendingTap = setTimeout(() => handlers.onStar?.(hit), DOUBLE_MS);
+      } else if (!isDouble && hitLandmark(e.clientX, e.clientY)) {
+        handlers.onLandmark?.(hitLandmark(e.clientX, e.clientY));
       } else if (isDouble) {
         const [wx, wy] = s2w(e.clientX, e.clientY);
         flyTo(wx, wy, cam.z * 1.8, 600);
@@ -746,6 +914,13 @@ export function createSpace(canvas, handlers = {}) {
     setSelected(id) { selected = id; },
     markLit(id) { litAnim.set(id, performance.now()); },
     markNebula(cat) { nebulaAnim.set(cat, performance.now()); },
+    markLandmark(id) { landmarkAnim.set(id, performance.now()); },
+    focusLandmark(id, dur = 1600) {
+      const p = state.landmarks?.[id];
+      if (!p) return;
+      const z = defOf(id)?.kind === 'nebula' ? 0.55 : 0.8;
+      flyTo(p.x + offsetX(z), p.y + offsetY(z), z, dur);
+    },
     flyTo, focusWord, fitIds, fitAll, jumpTo, burst, ripple, arrive,
     screenOf(id) { const w = state.words[id]; return w ? w2s(w.x, w.y) : null; },
     onScreen(id, margin = 60) {

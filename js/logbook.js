@@ -14,6 +14,7 @@ import { lineChart, answerBars } from './charts.js';
 import { calendar, orbitStreak } from './daily.js';
 import { mistakes, openMistakes, reviewable, setLearned, removeMistake } from './notebook.js';
 import { speak } from './sfx.js';
+import { earned, upcoming, progressOf, KIND_NAME } from './landmarks.js';
 import { speechOpts } from './panels.js';
 
 const root = $('#log');
@@ -178,13 +179,14 @@ function journey() {
             h('small', {}, `Light ${Math.min(lp.lit, lp.needLit)}/${lp.needLit} stars · make ${Math.min(lp.practice, lp.needPractice)}/${lp.needPractice} sentences`),
             h('span', { class: 'bar' }, h('i', { style: { width: `${Math.min(100, ((Math.min(lp.lit, lp.needLit) / lp.needLit) * 50) + ((Math.min(lp.practice, lp.needPractice) / lp.needPractice) * 50))}%` } }))) : null))];
     })),
-    h('h4', { class: 'log-sub' }, 'Missions'),
   ];
 }
 
 function missions() {
   return [
+    ...landmarks(),
     ...journey(),
+    h('h4', { class: 'log-sub' }, 'Missions'),
     h('p', { class: 'lede' }, `${doneCount()} of ${MISSIONS.length} missions complete.`),
     h('ol', { class: 'mission-list' }, MISSIONS.map((m) => {
       const done = !!state.missions[m.id];
@@ -276,5 +278,31 @@ function notebook() {
       h('span', { class: 'grow' }),
       reviewable().length && app.practice?.available() ? h('button', { class: 'btn small primary', onclick: () => app.practice.open('mistakes') }, `Review my mistakes`) : null),
     ...(list.length ? list.map(card) : [h('p', { class: 'lede dim' }, notebookShow === 'open' ? 'Nothing left to learn — well done.' : 'Mistakes you’ve put right twice land here.')]),
+  ];
+}
+
+// ------------------------------------------------------------ landmarks
+const KIND_ICON = { comet: '☄', nebula: '☁', planet: '🪐' };
+function landmarks() {
+  const got = earned().sort((a, b) => b.at - a.at);
+  const next = upcoming().map((d) => ({ d, f: progressOf(d) / d.target })).sort((a, b) => b.f - a.f).slice(0, 3);
+  return [
+    h('h4', { class: 'log-sub' }, `Sky landmarks · ${got.length}`),
+    got.length ? null : h('p', { class: 'lede dim' }, 'Milestones leave comets, nebulae and ringed planets on your map.'),
+    got.length ? h('div', { class: 'landmark-list' }, got.map((m) => h('button', {
+      class: 'landmark', style: { '--c': m.colors[0], '--c2': m.colors[1] },
+      title: 'Show it on the map',
+      onclick: () => { close(); app.space.markLandmark(m.id); app.space.focusLandmark(m.id); },
+    },
+    h('span', { class: `lm-icon lm-${m.kind}` }),
+    h('span', { class: 'lm-text' }, h('b', {}, m.name), h('small', {}, `${KIND_NAME[m.kind]} · ${m.what}`))))) : null,
+    next.length ? h('ol', { class: 'mission-list landmark-next' }, next.map(({ d }) => {
+      const v = progressOf(d);
+      return h('li', {},
+        h('span', { class: 'check' }, KIND_ICON[d.kind]),
+        h('div', {}, h('b', {}, d.what), h('small', {}, `Leaves a ${KIND_NAME[d.kind]}`),
+          d.target > 1 ? h('span', { class: 'bar' }, h('i', { style: { width: `${(v / d.target) * 100}%` } })) : null),
+        d.target > 1 ? h('small', { class: 'prog' }, `${formatBig(v)} / ${formatBig(d.target)}`) : null);
+    })) : null,
   ];
 }

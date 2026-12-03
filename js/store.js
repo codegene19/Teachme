@@ -57,7 +57,9 @@ function buildLookup(entries) {
     if (!loose.has(f)) loose.set(f, info);
   };
   for (const e of entries) {
-    add(e.text, e.forms ? { id: e.id, inf: true } : { id: e.id });
+    // a polite conditional's star is already a form ("vorrei" = io vorrei), not an infinitive
+    const own = e.forms && e.forms[0] === e.text && e.cat === 'modal' ? 0 : -1;
+    add(e.text, own >= 0 ? { id: e.id, person: own } : e.forms ? { id: e.id, inf: true } : { id: e.id });
     e.forms?.forEach((f, i) => add(f, { id: e.id, person: i }));
     for (const [tense, list] of Object.entries(e.tenses || {})) list.forEach((f, i) => add(f, { id: e.id, person: i, tense }));
     [...(e.num || []), ...(e.agr || [])].forEach((f) => add(f, { id: e.id }));

@@ -16,9 +16,10 @@ import { speechOpts } from './panels.js';
 import { checkOrder, orderRule } from './order.js';
 import { recordSlip } from './progress.js';
 import { speakBack, canListen } from './speakback.js';
+import { lensView, lensesFor } from './lens.js';
 
 const root = $('#forge');
-let sayEl, chipsEl, sentenceEl, mathEl, countEl, countLabel, nameInput, textInput, endEls, saveBtn, editTag, hintEl, orderEl;
+let lensBar, lensEl, sayEl, chipsEl, sentenceEl, mathEl, countEl, countLabel, nameInput, textInput, endEls, saveBtn, editTag, hintEl, orderEl;
 const keptOrders = new Set(); // sentences whose order you chose to keep
 let popIndex = -1;
 let wheelAcc = 0;
@@ -54,6 +55,8 @@ export function initForge() {
   hintEl = h('div', { class: 'forge-hint' });
   orderEl = h('div', { class: 'order-check', hidden: true, 'aria-live': 'polite' });
   sayEl = h('div', { class: 'forge-say', hidden: true });
+  lensBar = h('div', { class: 'lens-bar', role: 'group', 'aria-label': 'Grammar lens' });
+  lensEl = h('div', { class: 'lens-panel', hidden: true, 'aria-live': 'polite' });
   textInput = h('input', {
     class: 'text-input', placeholder: 'Type words or a whole sentence…', 'aria-label': 'Add words', autocomplete: 'off', spellcheck: 'false',
     onkeydown: (e) => {
@@ -70,6 +73,8 @@ export function initForge() {
       h('button', { class: 'icon-btn', 'aria-label': 'Close forge', onclick: close }, icon('close'))),
     chipsEl,
     sentenceEl,
+    lensBar,
+    lensEl,
     sayEl,
     mathEl,
     orderEl,
@@ -159,9 +164,45 @@ function render() {
     fill(mathEl, f.tokens.length ? h('span', { class: 'dim' }, 'One fixed sentence. Tap a word and make it a variable to multiply it.') : '');
   }
   renderOrder();
+  renderLens();
   if (!sayEl.hidden && sayFor !== sentenceText(f.tokens, state.words, f.end)) { sayEl.hidden = true; fill(sayEl); }
   renderHint();
   app.space.setPath(f.tokens.map((t) => t.wordId));
+}
+
+// ------------------------------------------------------------ grammar lens
+/** A lens colours the sentence by tense, person, gender or case, and explains it with these very words. */
+function renderLens() {
+  const f = F();
+  const lenses = state.pack ? lensesFor(state.pack) : [];
+  let lens = state.settings.lens;
+  if (lens && !lenses.some((l) => l.id === lens)) lens = null;
+  const pick = (id) => { state.settings.lens = state.settings.lens === id ? null : id; persist(); renderLens(); };
+  fill(lensBar,
+    lenses.length && f.tokens.length ? h('span', { class: 'field-label' }, icon('eye', 14), 'Lens') : null,
+    ...(f.tokens.length ? lenses.map((l) => h('button', {
+      class: `lens-btn${lens === l.id ? ' active' : ''}`, 'aria-pressed': String(lens === l.id), onclick: () => pick(l.id),
+      title: lens === l.id ? 'Turn the lens off' : `Colour the sentence by ${l.label.toLowerCase()}`,
+    }, l.label)) : []));
+  lensBar.hidden = !lenses.length || !f.tokens.length;
+  sentenceEl.classList.toggle('lensed-sentence', !!lens && !!f.tokens.length);
+  sentenceEl.querySelectorAll('[data-i]').forEach((el) => { el.classList.remove('lensed', 'lens-soft'); el.style.removeProperty('--lc'); });
+  sentenceEl.querySelectorAll('[data-lens]').forEach((el) => { delete el.dataset.lens; });
+  if (!lens || !f.tokens.length) { lensEl.hidden = true; fill(lensEl); return; }
+  const v = lensView(lens, f.tokens, state.words, f.end);
+  for (const m of v.marks) {
+    sentenceEl.querySelectorAll(`[data-i="${m.index}"]`).forEach((el) => {
+      if (el.classList.contains('lensed') && !m.tag) return;
+      el.classList.add('lensed');
+      el.classList.toggle('lens-soft', !!m.soft);
+      el.style.setProperty('--lc', m.color);
+      (el.querySelector('.w-t') || el).dataset.lens = m.tag || '';
+    });
+  }
+  fill(lensEl,
+    v.legend.length ? h('div', { class: 'lens-legend' }, v.legend.map((x) => h('span', { style: { '--lc': x.color } }, h('i'), x.label))) : null,
+    h('ul', { class: 'reasons lens-rules' }, v.rules.map((r) => h('li', {}, r))));
+  lensEl.hidden = false;
 }
 
 // ------------------------------------------------------------ word order
@@ -434,6 +475,7 @@ function submitText(text) {
     }
     const tk = { wordId: id, var: false };
     if (tok.inf) tk.inf = true;
+    if (tok.tense) tk.tense = tok.tense;
     if (tok.person != null) tk.person = tok.person;
     if (tok.num) tk.num = tok.num;
     if (tok.det) tk.det = tok.det;
