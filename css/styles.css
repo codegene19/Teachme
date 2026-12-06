@@ -1345,5 +1345,8 @@ body.drifting .hud, body.drifting .dock, body.drifting .mission-card, body.drift
 /* drift: waits for you between sentences */
 .drift-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .drift-controls kbd { margin-left: 4px; }
-.drift-auto.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .drift.waiting .drift-kicker::after { content: ' · your turn'; color: var(--ink-2); letter-spacing: 0.2em; }
+.drift-mode { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(10, 12, 28, 0.6); }
+.drift-mode-btn { font: 500 13px var(--ui); padding: 6px 13px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); cursor: pointer; }
+.drift-mode-btn.active { background: rgba(255, 255, 255, 0.14); color: #fff; }
+.drift-mode kbd { margin: 0 6px 0 4px; }

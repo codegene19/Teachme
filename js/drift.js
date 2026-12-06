@@ -73,17 +73,28 @@ const waitFor = (ms) => new Promise((r) => {
 const auto = () => !!state.settings.driftAuto;
 
 function renderControls(waiting) {
+  isWaiting = waiting;
   root.classList.toggle('waiting', waiting && !auto());
   fill($('#driftControls'),
     h('button', { class: 'btn ghost', onclick: () => command('repeat'), title: 'Hear it again (S)' }, 'Repeat ', h('kbd', {}, 'S')),
     h('button', { class: `btn ${waiting && !auto() ? 'primary' : 'ghost'}`, onclick: () => command('next'), title: 'Next sentence (Space)' }, 'Next ', h('kbd', {}, 'Space')),
-    h('button', { class: `btn ghost drift-auto${auto() ? ' on' : ''}`, 'aria-pressed': String(auto()), title: 'Keep drifting without waiting', onclick: () => {
-      state.settings.driftAuto = !auto();
-      commit();
-      renderControls(waiting);
-      if (auto() && waiting) command('next');
-    } }, auto() ? 'Auto: on' : 'Auto: off'),
+    h('div', { class: 'drift-mode', role: 'radiogroup', 'aria-label': 'Drift mode (A)', title: 'Switch with A' },
+      [['manual', 'Manual', 'Wait for me after each sentence'], ['auto', 'Auto', 'Keep drifting by itself']].map(([m, label, tip]) => h('button', {
+        class: `drift-mode-btn${(m === 'auto') === auto() ? ' active' : ''}`, role: 'radio', 'aria-checked': String((m === 'auto') === auto()), title: tip,
+        onclick: () => setMode(m === 'auto'),
+      }, label)),
+      h('kbd', {}, 'A')),
     h('button', { class: 'btn ghost', onclick: stop }, 'End ', h('kbd', {}, 'Esc')));
+}
+
+let isWaiting = false;
+function setMode(on) {
+  if (on === auto()) return;
+  state.settings.driftAuto = on;
+  commit();
+  renderControls(isWaiting);
+  // switching to Auto while it waits for you: carry on straight away
+  if (on && isWaiting) command('next');
 }
 
 /** Fly through one scene and read it aloud; returns early when you press a key. */
@@ -164,6 +175,7 @@ export function driftKey(e) {
   const k = e.key.toLowerCase();
   if (k === ' ' || k === 'spacebar' || k === 'arrowright' || k === 'enter') { command('next'); return true; }
   if (k === 's' || k === 'r') { command('repeat'); return true; }
+  if (k === 'a') { setMode(!auto()); return true; }
   return false;
 }
 
