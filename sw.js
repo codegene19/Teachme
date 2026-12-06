@@ -6,7 +6,7 @@
 // and Piper's voice models are skipped: the Piper library keeps them in its
 // own browser storage.
 
-const VERSION = 'lexicosmos-v9';
+const VERSION = 'lexicosmos-v10';
 const SHELL = [
   './', './index.html', './manifest.json', './css/styles.css',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png',

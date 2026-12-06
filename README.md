@@ -41,7 +41,7 @@ The verb follows the subject: switch *io* to *noi* and *voglio* becomes *vogliam
    The **Listen** tab is dictation: the sentence is spoken (▶ to replay, *Slower* at 60% speed) with no English shown; build what you hear. The English appears after you check.
 8. **Review**: every lit star has a memory schedule. It comes due a day after you light it; each right answer pushes the next review further out (×2, then ×2.5, up to six months), and a miss brings it back within hours. **Stars that are due dim on the map**, the Practice button shows how many are waiting, and the star card says when each word is next due. Review builds its sentences around the dimmest words. Eclipse answers count too.
 9. **Progress** (Logbook → Progress): stars lit over the last 30 days, right vs missed answers over the last 14, your 7-day accuracy, practice streak and how many stars are due. **Weak spots** lists the slips you make most — a person (“*voi* form where *loro* is needed”), a tense (“*passato prossimo* instead of *presente*”) or a word — each with a **Practise** button that runs translations aimed at exactly that. Getting it right there wears the weak spot down.
-10. **Drift**: autopilot. The camera flies star to star through freshly generated sentences while they're read aloud.
+10. **Drift**: the camera flies star to star through a freshly generated sentence while it's read aloud, then waits for you. Press **Space** (or **Next**) for a new sentence, **S** (or **Repeat**) to hear it again, and **Esc** to end. Switch **Auto** on to keep drifting hands-free.
 
 Hidden constellations (*First Light, Curiosity, Binary Star…*) appear in the sky once you've lit every star they need. Seventeen missions guide you from one word to a million sentences within reach.
 
@@ -161,7 +161,7 @@ There's also an English starter (80 words, revealed through their neighbours rat
 
 ### Keyboard
 
-`F` Forge · `R` surprise sentence · `T` write a story · `G` Galaxy · `E` Eclipse · `W` Story Studio · `P` Practice · `O` daily orbit · `D` Drift · `L` Logbook · `N` new word · `S` shuffle · `V` hear · `0` show everything · `Esc` close
+`F` Forge · `R` surprise sentence · `T` write a story · `G` Galaxy · `E` Eclipse · `W` Story Studio · `P` Practice · `O` daily orbit · `D` Drift · `L` Logbook · `N` new word · `S` shuffle · `V` hear · `0` show everything · `Esc` close · while drifting: `Space` next sentence, `S` repeat
 
 Drag to pan, scroll or pinch to zoom. Double-click a star to add it to your sentence; double-click empty space to dive in.
 

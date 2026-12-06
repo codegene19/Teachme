@@ -1342,3 +1342,8 @@ body.drifting .hud, body.drifting .dock, body.drifting .mission-card, body.drift
 .sentence.lensed-sentence .w:not(.lensed) { color: rgba(236, 239, 255, 0.55); text-shadow: none; }
 .sentence.lensed-sentence .w.var:not(.lensed) .w-t, .sentence.lensed-sentence .w.var:not(.lensed) { text-decoration-color: rgba(236, 239, 255, 0.25); }
 .sentence.lensed-sentence .glossed, .sentence.lensed-sentence .glossed .w-t { line-height: 1.15; }
+/* drift: waits for you between sentences */
+.drift-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.drift-controls kbd { margin-left: 4px; }
+.drift-auto.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.drift.waiting .drift-kicker::after { content: ' · your turn'; color: var(--ink-2); letter-spacing: 0.2em; }

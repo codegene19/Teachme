@@ -487,6 +487,7 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (typing || e.metaKey || e.ctrlKey || e.altKey || isModalOpen() || !document.body.classList.contains('live')) return;
+  if (app.drift.isOn()) { if (app.drift.key(e)) e.preventDefault(); return; }
   const unlocked = (k) => !!state.hints[`unlock:${k}`];
   const k = e.key.toLowerCase();
   if (k === 'f' && unlocked('forge')) app.forge.toggle();
