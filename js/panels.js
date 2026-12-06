@@ -9,6 +9,7 @@ import { GALAXIES } from './seed.js';
 import { app, h, fill, $, icon, openModal, closeModal, toast } from './ui.js';
 import { PIPER_VOICES, piperStatus, preparePiper, onPiperStatus, storedVoices, removePiperVoice, piperLocal } from './piper.js';
 import { diskInfo } from './disk.js';
+import { fileSaveSupported, saveFileInfo, chooseSaveFile, openSaveFile, unlinkSaveFile, onFileSave } from './savefile.js';
 import { installed, canInstall, promptInstall, isOfflineReady, isIOS, onPwaChange } from './pwa.js';
 import { dueLabel, brightness } from './memory.js';
 import { startPlacement } from './placement.js';
@@ -516,6 +517,60 @@ function appSection() {
   return h('section', { class: 'set-group', id: 'set-app' }, h('h3', {}, 'App'), body);
 }
 
+/** Auto-save to a file on your computer: pick it once, every change is written there. */
+function saveFileSection() {
+  const el = h('div', { class: 'savefile' });
+  const status = h('span', { class: 'form-status', 'aria-live': 'polite' });
+  const say = (text) => { status.textContent = text || ''; };
+  const replaced = (name) => {
+    closeModal();
+    app.onUniverseReplaced?.();
+    toast({ kind: 'info', title: 'Universe loaded', body: `From ${name}. Every change is now saved there too.` });
+  };
+  const render = () => {
+    const f = saveFileInfo();
+    const when = f?.lastSaved ? ` Last saved ${new Date(f.lastSaved).toLocaleTimeString()}.` : '';
+    fill(el,
+      h('div', { class: 'field-label' }, 'Save file on this computer'),
+      diskInfo() ? h('p', { class: 'voice-status ok' }, `✓ run.py is saving every change to ${diskInfo().file}, with backups in data/backups/.`) : null,
+      !fileSaveSupported()
+        ? h('p', { class: 'lede' }, diskInfo()
+          ? 'Your progress is safe on disk. Export below makes a copy to move elsewhere.'
+          : 'This browser can’t keep a file up to date by itself (Chrome and Edge on a computer can). Your progress is saved in the browser — use Export below for a file, or run the app with run.py to save to data/universe.json automatically.')
+        : f?.access === 'granted'
+          ? [h('p', { class: 'voice-status ok' }, `✓ Auto-saving every change to ${f.name}.${when}`),
+            h('p', { class: 'lede dim' }, 'Every language you learn is in this one file. To carry on elsewhere, open the same file there with “Open a save file…”.')]
+          : f
+            ? h('p', { class: 'voice-status' }, `${f.name} is linked, but the browser needs your OK to keep saving to it.`)
+            : h('p', { class: 'lede' }, 'Pick a file once and every change is saved to it automatically — your progress then lives on your computer, not just in this browser. Your other languages go in the same file.'),
+      fileSaveSupported() ? h('div', { class: 'row wrap' },
+        f && f.access !== 'granted' ? h('button', { class: 'btn primary', onclick: async () => { if (await app.reconnectSaveFile?.()) render(); } }, icon('download', 16), `Reconnect ${f.name}`) : null,
+        !f ? h('button', { class: 'btn primary', onclick: async () => {
+          say('');
+          const r = await chooseSaveFile(exportUniverse());
+          if (r.ok) { render(); toast({ kind: 'info', title: 'Auto-save to file is on', body: `Every change now goes to ${r.name}.` }); } else if (r.error) say(r.error);
+        } }, icon('download', 16), 'Choose a save file…') : null,
+        h('button', { class: f ? 'btn' : 'btn', onclick: async () => {
+          say('');
+          const r = await openSaveFile();
+          if (!r.ok) { if (r.error) say(r.error); return; }
+          if (r.data) {
+            try { importUniverse(r.data); replaced(r.name); } catch (err) { say(err.message); }
+          } else { render(); }
+        } }, icon('upload', 16), 'Open a save file…'),
+        f ? h('button', { class: 'btn ghost', onclick: async () => {
+          say('');
+          const r = await chooseSaveFile(exportUniverse());
+          if (r.ok) render(); else if (r.error) say(r.error);
+        } }, 'Save to another file…') : null,
+        f ? h('button', { class: 'btn ghost', onclick: async () => { await unlinkSaveFile(); render(); } }, 'Stop saving to it') : null,
+        status) : null);
+  };
+  render();
+  const off = onFileSave(() => { if (!el.isConnected) { off(); return; } render(); });
+  return el;
+}
+
 export function settings(section) {
   const rateOut = h('output', {}, `${state.settings.rate.toFixed(2)}×`);
   const rate = h('input', { type: 'range', min: '0.5', max: '1.3', step: '0.05', value: String(state.settings.rate), oninput: (e) => { setSetting('rate', Number(e.target.value)); rateOut.textContent = `${Number(e.target.value).toFixed(2)}×`; } });
@@ -583,9 +638,8 @@ export function settings(section) {
       appSection(),
       h('section', { class: 'set-group' },
         h('h3', {}, 'Universe'),
-        diskInfo()
-          ? h('p', { class: 'voice-status ok' }, `✓ Auto-save is on: every change is saved to ${diskInfo().file} on this computer, with backups in data/backups/.`)
-          : h('p', { class: 'lede' }, 'Every change is saved automatically in this browser. To also save to a file on your computer, run the app with run.py (see the README).'),
+        saveFileSection(),
+        h('div', { class: 'field-label' }, 'One-off copies'),
         h('p', { class: 'lede' }, 'Export it as a file (or copy it as text) to keep a backup or move it to another device. Import accepts a file or pasted text.'),
         h('div', { class: 'row wrap' },
           h('button', { class: 'btn', onclick: () => {

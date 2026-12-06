@@ -178,6 +178,14 @@ Drag to pan, scroll or pinch to zoom. Double-click a star to add it to your sent
 
 Piper needs internet access to `huggingface.co` (the voice files), `cdn.jsdelivr.net` and `cdnjs.cloudflare.com` (its runtime). The Claude artifact preview blocks these, so Piper only works where the app is hosted normally, for example GitHub Pages or `python3 -m http.server`. The browser library is vendored in `js/vendor/piper-tts-web/` (MIT).
 
+### Save to a file on your computer
+**Settings → Universe → Choose a save file…** picks a file once (for example `lexicosmos-universe.json` in your Documents). From then on, every change is written to it automatically, and the HUD shows "saved to file". The file holds every language you're learning, so it doubles as your export.
+
+- **Another computer or browser:** **Open a save file…** loads that file and keeps saving to it. Put the file in a synced folder (iCloud Drive, Dropbox, OneDrive) and you can carry on anywhere.
+- **On start** the app loads whichever is newer: the file or the browser's copy. Clearing the browser loses nothing.
+- **After a browser restart** Chrome may ask once more before the page can write to the file. A **Reconnect** notice appears; one click and saving resumes.
+- **Browsers:** this works in Chrome, Edge and Opera on a computer. Safari, Firefox and phones can't keep a file up to date by themselves, so there you use **Export** / **Import**, or run the app with run.py, which saves to `data/universe.json`.
+
 ### Install it as an app, use it offline
 
 When the app is served by `run.py` (or any web server on https/localhost), it can be installed: Chrome/Edge show *Install app* in the address bar or menu, Android *Add to Home screen*, iPhone/iPad *Share → Add to Home Screen*. Settings → App has an install button when the browser offers one. A service worker stores the app on the device, so it opens and works without internet; your universe is already saved in the browser. Piper voices keep working offline once downloaded.
@@ -201,7 +209,7 @@ On first run it:
 
 Other options: `--port 8080`, `--no-browser`, `--setup-only`.
 
-Without the script, any static server works (`python3 -m http.server 8000`) or GitHub Pages (**Settings → Pages → Deploy from a branch**). The universe is then saved only in the browser; use **Settings → Export** to back it up.
+Without the script, any static server works (`python3 -m http.server 8000`) or GitHub Pages (**Settings → Pages → Deploy from a branch**). The universe is then saved in the browser, and, in Chrome or Edge, to a save file you pick in **Settings → Universe**. Elsewhere use **Settings → Export** to back it up.
 
 ## Code map
 
@@ -230,6 +238,7 @@ Without the script, any static server works (`python3 -m http.server 8000`) or G
 | `js/placement.js` | Placement test |
 | `js/packs/fr.js`, `js/packs/de.js` | French and German: 20 levels, conjugations, nouns (genders, plurals, accusative / kein), links that move the German verb |
 | `js/packs/sense.js` | Kinds of noun and what each verb takes, so generated sentences make sense |
+| `js/savefile.js` | Auto-save to a file you pick (File System Access API), remembered across reloads |
 | `js/lens.js` | Grammar lenses: colours and explains a Forge sentence by tense, person, gender or case |
 | `js/landmarks.js` | Sky landmarks: milestones, and where their comets, nebulae and planets sit on the map |
 | `js/qa.js` | Questions and answers: a question in each language's own style, made from a generated statement, with its answer |

@@ -25,6 +25,7 @@ import { checkLandmarks, defOf, KIND_NAME } from './landmarks.js';
 import { runGenesis } from './genesis.js';
 import { canGenerate } from './generate.js';
 import { detectDisk, loadFromDisk, queueDiskSave, flushDiskNow, onDiskSave, diskInfo } from './disk.js';
+import { restoreSaveFile, reconnect, queueFileSave, flushFileSave, onFileSave, saveFileInfo, fileSaving } from './savefile.js';
 import { preparePiper, onPiperStatus, piperStatus } from './piper.js';
 import { piperVoice } from './panels.js';
 
@@ -37,6 +38,12 @@ if (await detectDisk()) {
     try { importUniverse(fromDisk); } catch (err) { console.warn('Could not load the saved file:', err); }
   }
 }
+// A save file you picked on your computer (Settings → Universe): the newer copy wins here too.
+const newer = (u) => u && u.version && (u.savedAt || 0) > (state.savedAt || 0);
+try {
+  const fromFile = await restoreSaveFile();
+  if (newer(fromFile)) importUniverse(fromFile);
+} catch (err) { console.warn('Could not read the save file:', err); }
 setSoundEnabled(state.settings.sound);
 
 const space = createSpace($('#space'), {
@@ -513,16 +520,39 @@ function showSaved(text, title) {
   saveFade = setTimeout(() => saveEl.classList.remove('on'), 2200);
 }
 on('saved', ({ browser }) => {
+  if (fileSaving()) queueFileSave(exportUniverse());
   if (diskInfo()) queueDiskSave(exportUniverse());
+  else if (fileSaving()) { /* the file reports when it's written */ }
   else if (browser) showSaved('saved', 'Saved in this browser. Run run.py to also save to a file.');
   else showSaved('not saved', 'This browser is blocking storage: export your universe from Settings to keep it.');
 });
 onDiskSave(({ ok, file }) => showSaved(ok ? 'saved to disk' : 'disk save failed',
   ok ? `Saved to ${file} at ${new Date().toLocaleTimeString()}` : 'The local server did not answer; your universe is still saved in this browser.'));
 if (diskInfo()) queueDiskSave(exportUniverse());
+onFileSave((s) => {
+  if (!s || s.ok == null) return;
+  showSaved(s.ok ? 'saved to file' : 'file save failed',
+    s.ok ? `Saved to ${s.name} at ${new Date(s.lastSaved).toLocaleTimeString()}` : `Could not write ${s.name || 'the save file'}; your universe is still saved in this browser. Reconnect it in Settings → Universe.`);
+});
+if (fileSaving()) queueFileSave(exportUniverse());
 
-window.addEventListener('pagehide', () => { saveNow(); flushDiskNow(diskInfo() ? exportUniverse() : null); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
+/** Bring back the save file after a restart, when the browser asks first (needs a click). */
+app.reconnectSaveFile = async () => {
+  const data = await reconnect();
+  if (!fileSaving()) { toast({ kind: 'warn', title: 'Save file not connected', body: 'The browser did not allow it. You can try again in Settings → Universe.' }); return false; }
+  if (newer(data)) {
+    importUniverse(data);
+    app.onUniverseReplaced?.();
+    toast({ kind: 'info', title: 'Loaded from your save file', body: `${saveFileInfo().name} was newer than this browser’s copy.` });
+  } else {
+    queueFileSave(exportUniverse());
+    toast({ kind: 'info', title: 'Save file reconnected', body: `Every change is saved to ${saveFileInfo().name} again.` });
+  }
+  return true;
+};
+
+window.addEventListener('pagehide', () => { saveNow(); flushDiskNow(diskInfo() ? exportUniverse() : null); flushFileSave(fileSaving() ? exportUniverse() : null); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { saveNow(); flushFileSave(fileSaving() ? exportUniverse() : null); } });
 
 // ---------------------------------------------------------------- start
 function enterLive({ returning = false } = {}) {
@@ -541,6 +571,11 @@ function enterLive({ returning = false } = {}) {
     space.fitAll({ dur: 2400 });
     const lp = levelProgress();
     // after a language switch, Settings says its own welcome
+    if (saveFileInfo()?.access === 'prompt') later(() => toast({
+      kind: 'warn', title: 'Reconnect your save file', timeout: 15000,
+      body: `The browser wants your OK before Lexicosmos saves to ${saveFileInfo().name} again.`,
+      action: { label: 'Reconnect', fn: () => app.reconnectSaveFile() },
+    }), 2600);
     if (!app.justSwitched) later(() => toast({
       kind: 'signal', title: 'Welcome back, traveller',
       body: `${derived.litCount} stars lit · ${formatBig(derived.reach)} sentences within reach. ${lp ? `${pack().name}, level ${lp.level}: ${lp.def.name}.` : nextMissionLine()}`,
